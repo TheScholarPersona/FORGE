@@ -1,0 +1,28 @@
+{
+  "records": 25000,
+  "notes": 1000,
+  "repeats": 3,
+  "python": "3.12.14",
+  "sqlite": "3.53.1",
+  "server_sha256": "66664d45a4b4c7683926cd379f9328708bf01384b1295fac7e8c207c48f7cec8",
+  "includes": "sync handler, full validation, SQLite automatic backup; excludes HTTP/browser",
+  "general": {
+    "read_calls": 2,
+    "read_ms": 509.44,
+    "apply_ms": 79.89,
+    "validation_ms": 43.64,
+    "backup_ms": 62.2,
+    "cell_commit_ms": 0.0,
+    "general_commit_ms": 813.59,
+    "sync_handler_total_ms": 1251.56
+  },
+  "single_cell": {
+    "read_calls": 1,
+    "read_ms": 250.79,
+    "apply_ms": 88.23,
+    "validation_ms": 43.55,
+    "backup_ms": 65.21,
+    "cell_commit_ms": 24.97,
+    "sync_handler_total_ms": 477.02
+  }
+}

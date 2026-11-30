@@ -1,0 +1,126 @@
+area: automatisierung
+features:
+  - id: automatisierung.formelfeld
+    title: Berechnete Felder (Formeln)
+    group: automatisierung.formeln
+    summary: Berechnet Feldwerte aus anderen Feldern mit Rechen-, Vergleichs-, Logik- und Datumsfunktionen.
+    description: |
+      Der Formeleditor fügt Feld-IDs, Operatoren und Funktionen ein und zeigt eine Live-Vorschau an
+      einem gewählten Datensatz. Ergebnistypen sind Zahl, Währung, Text, Datum und Ja/Nein. Ergebnisse
+      erscheinen in Tabellen, Suche, Sortierung, CSV, Formularen und Ansichten.
+    usage:
+      - channel: web
+        text: "In einer Tabelle „ƒx Formel“ → Name, Ergebnistyp, Ausdruck → Speichern."
+    rules:
+      - Zyklische Abhängigkeiten werden abgelehnt (`400`).
+      - Höchstens 4.000 Zeichen, 500 Tokens und 100.000 Auswertungsschritte je Zelle.
+      - In Leadership-Registern sind keine Formelfelder erlaubt.
+      - Formeln führen keinen JavaScript-Code und keine Netzwerkaufrufe aus.
+    dependsOn: [anwendungen.tabellen-felder]
+    technical:
+      components: [formula-engine.js, formula-designer.js, formula-designer.css, formula_validation.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [app]
+      notes: ["Definition in `forge_fields.definition` (`type: formula`, `expression`, `resultType`); Ergebnisse nie in `forge_values`."]
+    acceptance:
+      - id: berechnet
+        kind: effekt
+        text: "Die Formel `ROUND(10 / 3, 2)` ergibt für einen Datensatz 3,33."
+      - id: wenn-zweig
+        kind: effekt
+        text: "`IF([budget] = 0, 0, [kosten] / [budget])` liefert bei Budget 0 den Wert 0 statt eines Fehlers."
+      - id: zyklus
+        kind: regel
+        text: Zwei Formelfelder, die sich gegenseitig verwenden, werden vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "ROUND(10 / 3, 2) ergibt für einen Datensatz 3,33"
+        covers: [berechnet]
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "IF mit Budget 0 liefert 0 statt eines Fehlers"
+        covers: [wenn-zweig]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_cyclic_formulas_rejected_400"
+        covers: [zyklus]
+
+  - id: automatisierung.lookup-aggregation
+    title: Lookups und Aggregationen über Beziehungen
+    group: automatisierung.formeln
+    summary: Holt Werte aus verknüpften Datensätzen und zählt oder summiert Zeilen anderer Tabellen.
+    description: |
+      LOOKUP liest ein Feld des verknüpften Datensatzes. COUNT, SUM, AVG, MIN und MAX werten eine
+      Zieltabelle aus, optional nur die Zeilen, die auf den aktuellen Datensatz verweisen.
+    usage:
+      - channel: web
+        text: "Formeleditor → „Relationale Lookups & Aggregationen“."
+    rules:
+      - SUM ignoriert leere Werte; COUNT zählt Zeilen, nicht gefüllte Werte.
+    dependsOn: [automatisierung.formelfeld]
+    technical:
+      components: [formula-engine.js, formula-designer.js, formula_validation.py]
+      uiRoutes: [app]
+    acceptance:
+      - id: summe-je-projekt
+        kind: effekt
+        text: Ein Projekt mit zwei verknüpften Buchungen über 100 und 50 zeigt mit SUM über das Referenzfeld 150.
+      - id: count-zeilen
+        kind: regel
+        text: COUNT zählt auch verknüpfte Zeilen mit leerem Wertfeld.
+    evidence:
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "SUM über das Referenzfeld summiert die verknüpften Buchungen eines Projekts"
+        covers: [summe-je-projekt]
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "COUNT zählt verknüpfte Zeilen auch mit leerem Wertfeld"
+        covers: [count-zeilen]
+
+  - id: automatisierung.workflow
+    title: Deklarative Workflows
+    group: automatisierung.factory
+    summary: Setzt Werte oder legt Datensätze an, ausgelöst manuell, bei Anlage oder bei Änderung.
+    description: |
+      Ein Workflow besteht aus Auslöser, Bedingung (gleich, ungleich, kleiner, größer, leer, fällig)
+      und Aktion (Wert setzen, Datensatz anlegen). „Prüfen / ausführen“ zeigt die Wirkung vor dem Ausführen.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Application Factory“ → „Workflow erstellen“ → „Prüfen / ausführen“."
+    rules:
+      - Höchstens 100 Workflows; kein Code, kein Netzwerk, kein Löschen, keine rekursive Ausführung.
+      - Geschützte Leadership-Tabellen sind kein Ziel.
+      - Ungültige Workflows lehnt der Server ab (`400`).
+    dependsOn: [anwendungen.datensaetze]
+    technical:
+      components: [factory-engine.js, factory-designer.js, factory-designer.css, factory_validation.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [factory]
+      notes: ["Workspace-Liste `workflows`."]
+    acceptance:
+      - id: wert-gesetzt
+        kind: effekt
+        text: Ein Workflow „bei Änderung, wenn Betrag > 1000, setze Prüfung = Ja“ setzt das Feld nach dem Speichern eines Datensatzes mit Betrag 1500.
+      - id: idempotent
+        kind: regel
+        text: Ein erneutes Ausführen eines Anlage-Workflows erzeugt keinen zweiten gleichen Datensatz.
+      - id: ungueltig
+        kind: regel
+        text: Ein Workflow mit unbekannter Aktion wird vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "Workflow bei Änderung setzt Prüfung, wenn der Betrag über 1000 steigt"
+        covers: [wert-gesetzt]
+      - kind: unit
+        file: tests/unit/formula-factory.test.js
+        test: "Anlage-Workflow erzeugt beim erneuten Ausführen keinen zweiten Datensatz"
+        covers: [idempotent]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_workflow_with_unknown_action_rejected_400"
+        covers: [ungueltig]

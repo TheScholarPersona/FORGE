@@ -1,0 +1,207 @@
+area: katalog
+features:
+  - id: katalog.datenmodell
+    title: Katalog-Datenmodell
+    group: katalog.werkzeug
+    summary: Liest den Katalog aus YAML und prüft ihn streng gegen das Schema.
+    description: |
+      Unbekannte Felder, fehlende Pflichtfelder, doppelte IDs und falsche Werte werden mit Datei und
+      Feature gemeldet. Das Werkzeug kommt ohne zusätzliche Python-Pakete aus.
+    usage:
+      - channel: entwicklung
+        text: "`PYTHONPATH=tools python3 -m feature_catalog check`."
+    rules:
+      - Ein ungültiger Katalog ergibt den Fehler SCHEMA.
+    dependsOn: []
+    technical:
+      components: [tools/feature_catalog/schema.py, tools/feature_catalog/yamlish.py, tools/feature_catalog/model.py]
+    acceptance:
+      - id: gelesen
+        kind: effekt
+        text: Der echte Katalog wird ohne SCHEMA-Fehler gelesen.
+      - id: unbekanntes-feld
+        kind: regel
+        text: Ein Feature mit unbekanntem Feld wird als SCHEMA-Fehler gemeldet.
+    evidence:
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "RealCatalogTest::test_real_catalog_read_without_schema_errors"
+        covers: [gelesen]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "SchemaTest::test_unknown_feature_field_reported_as_schema_error"
+        covers: [unbekanntes-feld]
+
+  - id: katalog.abgleich
+    title: Abgleich mit dem Code
+    group: katalog.werkzeug
+    summary: Erkennt Endpunkte, Seiten, Befehle und Ereignisse im Code und meldet fehlende Zuordnungen und tote Verweise.
+    description: |
+      Die Erkennung liest den Code, ohne ihn auszuführen oder zu verändern. Sie legt nie selbst Features an.
+    usage:
+      - channel: entwicklung
+        text: "`PYTHONPATH=tools python3 -m feature_catalog check`; `--json` für maschinenlesbare Ausgabe."
+    rules:
+      - Jeder erkannte Bestandteil gehört genau einem Bereich (UNOWNED).
+      - Verweise auf Entferntes werden gemeldet (UNKNOWN_ENDPOINT, UNKNOWN_COMPONENT).
+    dependsOn: [katalog.datenmodell]
+    technical:
+      components: [tools/feature_catalog/discovery.py, tools/feature_catalog/analysis.py]
+    acceptance:
+      - id: alles-zugeordnet
+        kind: effekt
+        text: Jeder erkannte Endpunkt, jede Seite und jeder Befehl ist einem Bereich und einem Feature zugeordnet.
+      - id: toter-verweis
+        kind: regel
+        text: Ein Feature mit Verweis auf einen nicht vorhandenen Endpunkt wird mit UNKNOWN_ENDPOINT gemeldet.
+      - id: nie-anlegen
+        kind: regel
+        text: Die Prüfung ändert weder Katalogdateien noch die Zahl der Features.
+      - id: aufrufe
+        kind: effekt
+        text: Testaufrufe mit Methode (etwa `client.get("/api/x")`) werden als Aufruf erkannt, bloße Pfadlisten nicht.
+    evidence:
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "RealCatalogTest::test_every_discovered_component_assigned_to_area_and_feature"
+        covers: [alles-zugeordnet]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "MatchingTest::test_reference_to_removed_endpoint_reported"
+        covers: [toter-verweis]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "RealCatalogTest::test_check_never_creates_features"
+        covers: [nie-anlegen]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "MatchingTest::test_calls_with_method_detected_but_not_bare_path_lists"
+        covers: [aufrufe]
+
+  - id: katalog.nachweise
+    title: Nachweise im Testlauf
+    group: katalog.werkzeug
+    summary: Gleicht Nachweise mit JUnit-Berichten ab und prüft Testkörper auf echte Zusicherungen.
+    description: |
+      Ein Feature gilt erst als nachgewiesen, wenn jedes Akzeptanzkriterium einen Test hat, der im letzten Lauf
+      bestanden hat. Die statische Prüfung des Testkörpers findet Tests ohne Zusicherung, mit reiner Statusprüfung,
+      ohne Bezug zum Feature oder ohne den Fehlercode einer Regel.
+    usage:
+      - channel: entwicklung
+        text: "`python3 tests/run.py`, danach `PYTHONPATH=tools python3 -m feature_catalog check --reports reports`."
+    rules:
+      - Übersprungene Tests zählen nie als bestanden (EVIDENCE_SKIPPED).
+      - Ein Nachweis ohne bestandenen Testfall im Bericht ist ein Fehler (EVIDENCE_FAILED, EVIDENCE_NOT_RUN).
+    dependsOn: [katalog.abgleich]
+    technical:
+      components: [tools/feature_catalog/analysis.py, tools/feature_catalog/reports.py, tools/feature_catalog/testbody.py, tests/support/junit.py, tests/run.py]
+    acceptance:
+      - id: bestanden-verlangt
+        kind: effekt
+        text: Ein Feature mit einem fehlgeschlagenen Nachweis ist nur teilweise nachgewiesen; sind alle bestanden, ist es nachgewiesen.
+      - id: nachweis-verlangt
+        kind: regel
+        text: Ein Feature ohne Nachweis wird mit EVIDENCE_MISSING gemeldet.
+      - id: ergebnis-markiert
+        kind: regel
+        text: Fehlgeschlagene, übersprungene und nicht gelaufene Nachweise werden gemeldet.
+      - id: ohne-zusicherung
+        kind: regel
+        text: Ein Test ohne Zusicherung wird mit EVIDENCE_NO_ASSERTION abgelehnt.
+      - id: status-und-bezug
+        kind: regel
+        text: Reine Statusprüfungen und Tests ohne Bezug zum Feature werden als Warnung gemeldet.
+      - id: fehlercode
+        kind: regel
+        text: Fehlt der Fehlercode einer Regel in den Zusicherungen, meldet die Prüfung RULE_CODE_NOT_ASSERTED.
+      - id: regel-kriterium
+        kind: regel
+        text: Eine Regel mit Fehlercode ohne passendes Regel-Kriterium wird mit RULE_WITHOUT_ACCEPTANCE gemeldet.
+    evidence:
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_feature_proven_only_with_passed_test_per_criterion"
+        covers: [bestanden-verlangt]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_feature_without_evidence_rejected"
+        covers: [nachweis-verlangt]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_failed_skipped_and_missing_results_flagged"
+        covers: [ergebnis-markiert]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_test_without_assertion_rejected"
+        covers: [ohne-zusicherung]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_status_only_and_unrelated_tests_warned"
+        covers: [status-und-bezug]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_rule_code_must_be_asserted"
+        covers: [fehlercode]
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "EvidenceRulesTest::test_rule_with_code_requires_rule_criterion"
+        covers: [regel-kriterium]
+
+  - id: katalog.ansicht
+    title: Interaktive Katalog-Ansicht
+    group: katalog.werkzeug
+    summary: Erzeugt eine eigenständige HTML-Seite und catalog.json mit Kennzahlen, Navigation, Suche, Filtern und aufklappbarer Technik.
+    description: |
+      Die Seite braucht keinen Server und lädt keine externen Skripte. Sie zeigt Katalog und Prüfbestand,
+      hell und dunkel, auch auf dem Telefon.
+    usage:
+      - channel: entwicklung
+        text: "`PYTHONPATH=tools python3 -m feature_catalog build --out catalog/dist`."
+    rules: []
+    dependsOn: [katalog.abgleich]
+    technical:
+      components: [tools/feature_catalog/view.py, tools/feature_catalog/view_template.html]
+    acceptance:
+      - id: eigenstaendig
+        kind: effekt
+        text: Die erzeugte HTML-Datei enthält alle Features und lädt keine Ressource von einem anderen Host.
+    evidence:
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "ViewTest::test_built_view_contains_all_features_and_loads_nothing_external"
+        covers: [eigenstaendig]
+
+  - id: katalog.capability-map
+    title: Capability Map
+    group: katalog.werkzeug
+    summary: Zeigt alle Fähigkeiten als Karte nach Ebenen, Bereichen und Gruppen mit Nachweisstatus und Bedienwegen.
+    description: |
+      Jede Kachel steht für ein Feature und führt in den Katalog. Hervorheben nach Bedienweg, Rolle oder
+      Nachweisstatus blendet die übrigen Kacheln ab.
+    usage:
+      - channel: entwicklung
+        text: "`PYTHONPATH=tools python3 -m feature_catalog build` erzeugt `catalog/dist/capability-map.html`."
+    rules:
+      - Jeder Bereich hat eine bekannte Ebene, sonst meldet das Schema einen Fehler.
+    dependsOn: [katalog.datenmodell]
+    technical:
+      components: [tools/feature_catalog/view.py, tools/feature_catalog/map_template.html]
+    acceptance:
+      - id: alle-kacheln
+        kind: effekt
+        text: Die Map enthält je Feature genau eine Kachel mit Link auf dessen Eintrag im Katalog.
+      - id: hervorheben
+        kind: effekt
+        text: Hervorheben nach Bedienweg Node-RED lässt nur Features mit diesem Bedienweg unabgeblendet.
+      - id: ebene-pflicht
+        kind: regel
+        text: Ein Bereich ohne gültige Ebene wird als SCHEMA-Fehler gemeldet.
+    evidence:
+      - kind: unit
+        file: tools/feature_catalog/tests/test_feature_catalog.py
+        test: "SchemaTest::test_area_without_valid_layer_reported_as_schema_error"
+        covers: [ebene-pflicht]
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Capability Map enthält je Feature genau eine Kachel mit Link in den Katalog; Hervorheben blendet den Rest ab"
+        covers: [alle-kacheln, hervorheben]

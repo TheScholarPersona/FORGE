@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "mode": "standalone HTML, real IndexedDB, Chromium headless",
+  "records": 25000,
+  "notes": 1000,
+  "timings_ms": {
+    "empty_start": 56.65,
+    "fixture_commit": 75.5,
+    "large_reload": 71.08,
+    "first_search_ui": 77.07,
+    "cached_search_ui": 7.25,
+    "record_edit_durable_ui": 126.52
+  },
+  "checks": [
+    "large fixture durably committed to real IndexedDB",
+    "last indexed record and last wiki found through actual search UI",
+    "record edited in UI, durable after reload",
+    "wiki edited in UI, durable after reload",
+    "offline edit persisted in IndexedDB and survived reconnect/reload (no PWA cold-start claim)",
+    "mobile-width home layout has no horizontal overflow"
+  ],
+  "errors": [],
+  "browser": "151.0.7922.34",
+  "storage": {
+    "quota": 3222647128,
+    "usage": 1421656,
+    "usageDetails": {
+      "indexedDB": 1421656
+    }
+  }
+}

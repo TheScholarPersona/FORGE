@@ -1,0 +1,58 @@
+[
+  {
+    "id": "f026000000000001",
+    "type": "tab",
+    "label": "FORGE 2.6 · AI Job Review",
+    "disabled": false,
+    "info": "Read-only diagnostic: accepts an explicitly approved AI job; returns metadata only. No debug, external calls, persistence, or changes."
+  },
+  {
+    "id": "f02601",
+    "type": "http in",
+    "z": "f026000000000001",
+    "name": "POST /forge/intelligence-review",
+    "url": "/forge/intelligence-review",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 100,
+    "wires": [
+      [
+        "f02602"
+      ]
+    ]
+  },
+  {
+    "id": "f02602",
+    "type": "function",
+    "z": "f026000000000001",
+    "name": "Token + Auftrag prüfen; nur Metadaten zurück",
+    "func": "const token=env.get('FORGE_FLOW_TOKEN');const p=msg.payload;const auth=msg.req?.headers?.authorization;const ok=!!token&&auth==='Bearer '+token;if(!ok){msg.statusCode=403;msg.payload={error:'Forbidden'};return msg;}if(!p||p.operation!=='chat'||!['chat','executive','summary','links'].includes(p.mode)||typeof p.question!=='string'||!p.question.trim()||p.question.length>6000||!Array.isArray(p.sources)||!p.sources.length||p.sources.length>12||p.sources.some(s=>!s||typeof s.ref!=='string'||typeof s.excerpt!=='string'||typeof s.title!=='string'||typeof s.label!=='string')||p.sources.reduce((n,s)=>n+s.excerpt.length,0)>32000){msg.statusCode=400;msg.payload={error:'Invalid AI job'};return msg;}msg.statusCode=200;msg.payload={accepted:true,mode:p.mode,sourceCount:p.sources.length,processed:false};return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 490,
+    "y": 100,
+    "wires": [
+      [
+        "f02603"
+      ]
+    ]
+  },
+  {
+    "id": "f02603",
+    "type": "http response",
+    "z": "f026000000000001",
+    "name": "Nur Status",
+    "statusCode": "",
+    "headers": {
+      "Cache-Control": "no-store"
+    },
+    "x": 770,
+    "y": 100,
+    "wires": []
+  }
+]

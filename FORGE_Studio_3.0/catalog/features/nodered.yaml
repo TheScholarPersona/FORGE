@@ -1,0 +1,257 @@
+area: nodered
+features:
+  - id: nodered.tabellen-lesen
+    title: Freigegebene Tabellen lesen
+    group: nodered.daten
+    summary: Liefert Node-RED den Katalog der freigegebenen Tabellen und ihre Datensätze seitenweise.
+    description: |
+      Node-RED meldet sich mit einem eigenen Token an, nie mit dem Browser-Login. Es sieht nur
+      Tabellen, die ausdrücklich freigegeben sind.
+    usage:
+      - channel: nodered
+        text: "`GET /api/nodered/catalog`; `GET /api/nodered/records?table=…&offset=0&limit=50` mit `Authorization: Bearer <Token>`."
+    rules:
+      - Ohne gültiges Token oder mit Browser-Origin wird abgelehnt (`403`).
+      - Nicht freigegebene Tabellen werden nicht ausgeliefert (`403`).
+      - Seitengröße 1 bis 100, sonst Ablehnung (`400`).
+    dependsOn: [sicherheit.nodered-freigaben]
+    technical:
+      components: [FORGE_NodeRED.py, nodered-config.json]
+      endpoints: ["GET /api/nodered/catalog", "GET /api/nodered/records"]
+      notes: ["Token in `FORGE_NodeRED_API.token`."]
+    acceptance:
+      - id: datensaetze
+        kind: effekt
+        text: Für eine freigegebene Tabelle mit drei Datensätzen liefert der Abruf total 3 und die Datensätze mit Werten.
+      - id: ohne-token
+        kind: regel
+        text: Ein Abruf ohne Token oder für eine nicht freigegebene Tabelle wird abgelehnt.
+        code: "403"
+      - id: seitengroesse
+        kind: regel
+        text: Ein Abruf mit limit 500 wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_granted_table_records_listed"
+        covers: [datensaetze]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_missing_token_or_ungranted_table_rejected_403"
+        covers: [ohne-token]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_page_size_500_rejected_400"
+        covers: [seitengroesse]
+
+  - id: nodered.datensatz-schreiben
+    title: Datensätze aus Node-RED anlegen und ändern
+    group: nodered.daten
+    summary: Lässt Node-RED in Tabellen mit Schreibrecht Datensätze anlegen und ändern.
+    description: |
+      Werte werden nach Feldtyp geprüft, Pflichtfelder und Beziehungen kontrolliert. Jede Änderung
+      läuft durch dieselbe Transaktion mit Backup, Ereignis und Audit. Löschen ist nicht möglich.
+    usage:
+      - channel: nodered
+        text: "`POST /api/nodered/record` mit `table`, `operation` (create/update), `id`, `values`, `baseRevision`."
+    rules:
+      - Tabellen ohne Schreibrecht und alle Leadership-Register werden abgelehnt (`403`).
+      - Veraltete Basisrevision wird abgelehnt (`409`).
+      - Falsche Feldtypen, fehlende Pflichtfelder oder eine Anlage ohne UUID werden abgelehnt (`400`).
+    dependsOn: [sicherheit.nodered-freigaben]
+    technical:
+      components: [FORGE_NodeRED.py]
+      endpoints: ["POST /api/nodered/record"]
+    acceptance:
+      - id: angelegt
+        kind: effekt
+        text: Ein angelegter Datensatz ist danach in FORGE sichtbar, und die Revision steigt um 1.
+      - id: nicht-schreibbar
+        kind: regel
+        text: Ein Schreibversuch in eine nur lesbar freigegebene Tabelle wird abgelehnt.
+        code: "403"
+      - id: veraltet
+        kind: regel
+        text: Ein Schreibversuch mit veralteter Basisrevision wird abgelehnt.
+        code: "409"
+      - id: typfehler
+        kind: regel
+        text: Ein Text in einem Zahlenfeld wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_created_record_visible_and_revision_incremented"
+        covers: [angelegt]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_read_only_table_rejected_403"
+        covers: [nicht-schreibbar]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_stale_revision_rejected_409"
+        covers: [veraltet]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_text_in_number_field_rejected_400"
+        covers: [typfehler]
+
+  - id: nodered.ereignisse
+    title: Ereignis-Feed abrufen
+    group: nodered.ereignisse
+    summary: Liefert Anlage, Änderung und Löschung von Datensätzen als lückenlosen Feed mit Cursor.
+    description: |
+      Ereignisse enthalten Sequenz, Revision, Art, Tabelle, Datensatz und Zeit, aber keine Werte.
+      Gefiltert wird auf freigegebene Tabellen. Gespeichert werden die letzten 10.000 Ereignisse.
+    usage:
+      - channel: nodered
+        text: "`GET /api/nodered/events?after=0&limit=100&stream=…`; bei `hasMore` den gelieferten Cursor übernehmen."
+    rules:
+      - Unbekannter Stream oder gekürzte Historie liefert cursor_reset_required (`409`).
+      - Abgelehnte oder unveränderte Speicherungen erzeugen keine Ereignisse.
+    dependsOn: [nodered.tabellen-lesen]
+    technical:
+      components: [FORGE_NodeRED.py, FORGE_Server.py]
+      endpoints: ["GET /api/nodered/events"]
+      events: { emits: [record.created, record.updated, record.deleted], consumes: [] }
+      notes: ["Tabellen `forge_events`, `forge_event_meta`."]
+    acceptance:
+      - id: feed
+        kind: effekt
+        text: Nach Anlage und Änderung eines Datensatzes liefert der Feed record.created und record.updated in dieser Reihenfolge.
+      - id: cursor-reset
+        kind: regel
+        text: Ein Abruf mit fremdem Stream wird mit cursor_reset_required abgelehnt.
+        code: "409"
+      - id: keine-werte
+        kind: regel
+        text: Kein Ereignis enthält Feldwerte.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_feed_lists_created_then_updated"
+        covers: [feed]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_foreign_stream_requires_reset_409"
+        covers: [cursor-reset]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_events_contain_no_values"
+        covers: [keine-werte]
+
+  - id: nodered.dokumente
+    title: Dokumente für Node-RED
+    group: nodered.daten
+    summary: Gibt Node-RED Metadaten, Dateien und Indextexte freigegebener Dokumente und lässt Indextexte ändern.
+    description: |
+      Ein Dokument ist nur sichtbar, wenn alle seine Verknüpfungen auf freigegebene, vorhandene Datensätze
+      zeigen. Zum Ändern des Indextexts brauchen alle Verknüpfungen Schreibrecht.
+    usage:
+      - channel: nodered
+        text: "`GET /api/nodered/documents`, `GET /api/nodered/document/blob`, `GET /api/nodered/document/text`, `POST /api/nodered/document/text`."
+    rules:
+      - Nicht freigegebene Dokumente werden abgelehnt (`403`).
+      - Veraltete Basisrevision beim Textändern wird abgelehnt (`409`).
+    dependsOn: [nodered.tabellen-lesen, dokumente.dokument-hinzufuegen]
+    technical:
+      components: [FORGE_NodeRED.py]
+      endpoints: ["GET /api/nodered/documents", "GET /api/nodered/document/blob", "GET /api/nodered/document/text", "POST /api/nodered/document/text"]
+    acceptance:
+      - id: text-geaendert
+        kind: effekt
+        text: Ein geänderter Indextext ist danach in FORGE an der Dokumentversion sichtbar.
+      - id: nicht-freigegeben
+        kind: regel
+        text: Ein Dokument mit einer Verknüpfung auf eine nicht freigegebene Tabelle wird nicht ausgeliefert.
+        code: "403"
+      - id: veraltet
+        kind: regel
+        text: Eine Textänderung mit veralteter Basisrevision wird abgelehnt.
+        code: "409"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_changed_index_text_visible"
+        covers: [text-geaendert]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_document_linked_to_ungranted_table_rejected_403"
+        covers: [nicht-freigegeben]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_stale_revision_text_update_rejected_409"
+        covers: [veraltet]
+
+  - id: nodered.wissensquellen
+    title: Wissensquellen für Node-RED
+    group: nodered.daten
+    summary: Liefert Datensätze und Dokumentversionen freigegebener Tabellen als Textquellen für eigene Auswertungen.
+    description: |
+      Wiki-Texte, Kanten und Vektoren werden nicht ausgeliefert. Lange Werte werden gekürzt.
+    usage:
+      - channel: nodered
+        text: "`GET /api/nodered/knowledge/sources?kind=record&offset=0&limit=20`."
+    rules:
+      - Seitengröße 1 bis 50 (`400`).
+      - Keine Wiki-Inhalte, Kanten oder Embeddings.
+    dependsOn: [nodered.tabellen-lesen]
+    technical:
+      components: [FORGE_NodeRED.py]
+      endpoints: ["GET /api/nodered/knowledge/sources"]
+    acceptance:
+      - id: quellen
+        kind: effekt
+        text: Für eine freigegebene Tabelle liefert der Abruf je Datensatz eine Quelle mit Feldnamen und Werten.
+      - id: seitengroesse
+        kind: regel
+        text: Ein Abruf mit limit 100 wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_record_sources_with_field_values"
+        covers: [quellen]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_page_size_100_rejected_400"
+        covers: [seitengroesse]
+
+  - id: nodered.flow-starten
+    title: Flow aus FORGE starten
+    group: nodered.ereignisse
+    summary: Startet einen freigegebenen Node-RED-Flow mit einer selbst gewählten Nutzlast.
+    description: |
+      Erlaubte Flows stehen in `nodered-config.json` unter Pfaden `/forge/...`. Der Aufruf geht nur an
+      127.0.0.1, ohne Weiterleitungen und ohne Browser-Zugangsdaten. Die Seite `/nodered` zeigt Flows und Freigaben.
+    usage:
+      - channel: web
+        text: "Seite `/nodered` → Flow wählen → starten."
+      - channel: api
+        text: "`GET /api/nodered/panel`; `POST /api/nodered/trigger` mit `flow` und `payload`."
+    rules:
+      - Unbekannter Flow, nicht erreichbares Node-RED oder zu große Antwort führen zu einem Fehler (`502`).
+      - Antwort höchstens 64 KiB.
+    dependsOn: [sicherheit.anmeldung]
+    technical:
+      components: [FORGE_NodeRED.py, nodered-panel.html, nodered-config.json]
+      endpoints: ["GET /nodered", "GET /api/nodered/panel", "POST /api/nodered/trigger"]
+      notes: ["Flow-Token in `FORGE_NodeRED_FLOW.token`."]
+    acceptance:
+      - id: flow-antwort
+        kind: effekt
+        text: Ein Start des Flows ping liefert Status und Antwort des Flows zurück.
+      - id: nicht-erreichbar
+        kind: regel
+        text: Ist Node-RED nicht erreichbar, meldet FORGE einen Gateway-Fehler.
+        code: "502"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedTest::test_flow_response_returned"
+        covers: [flow-antwort]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "NodeRedUnreachableTest::test_unreachable_node_red_502"
+        covers: [nicht-erreichbar]

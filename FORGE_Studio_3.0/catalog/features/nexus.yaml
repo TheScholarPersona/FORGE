@@ -1,0 +1,184 @@
+area: nexus
+features:
+  - id: nexus.universal-search
+    title: Universal Search
+    group: nexus.suche
+    summary: Findet Datensätze, Dokumentversionen und Wiki-Artikel über alle Module hinweg.
+    description: |
+      Die Suche läuft lokal auf dem entsperrten Workspace. Mehrere Begriffe müssen alle in Titel
+      oder Text vorkommen, Titeltreffer stehen weiter oben. Ein Quelltyp grenzt die Treffer ein.
+      Ein Treffer öffnet das Fachmodul, die Tabelle oder die Quellenansicht mit Backlinks.
+    usage:
+      - channel: web
+        text: "Suchfeld auf Nexus oder „Universal Search“ in der Seitenleiste; optional Quelltyp wählen, Enter."
+    rules:
+      - Höchstens 60 Treffer werden angezeigt.
+      - Der Index umfasst bis zu 10.000 Datensätze und wird nach Änderungen beim nächsten Suchlauf neu aufgebaut.
+      - Die Suche sendet keine Daten ins Netz.
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [nexus-engine.js, nexus-ui.js, mind-engine.js]
+      uiRoutes: [search]
+      notes: ["Flüchtiger Suchindex je Workspace-Objektreferenz; kein Web Worker."]
+    acceptance:
+      - id: alle-begriffe
+        kind: effekt
+        text: Eine Suche mit zwei Begriffen liefert nur Einträge, die beide Begriffe enthalten; Titeltreffer stehen vor Texttreffern.
+      - id: quelltyp-filter
+        kind: effekt
+        text: Mit gewähltem Quelltyp erscheinen nur Treffer dieses Typs.
+      - id: trefferlimit
+        kind: regel
+        text: Bei mehr als 60 passenden Einträgen werden genau 60 angezeigt.
+      - id: index-erneuert
+        kind: regel
+        text: Ein nach der ersten Suche geänderter Datensatz wird bei der nächsten Suche mit dem neuen Inhalt gefunden.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Suche mit zwei Begriffen liefert nur Einträge mit beiden Begriffen, Titeltreffer zuerst"
+        covers: [alle-begriffe]
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Quelltyp-Filter liefert nur Treffer dieses Typs"
+        covers: [quelltyp-filter]
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Mehr als 60 passende Einträge werden auf genau 60 begrenzt"
+        covers: [trefferlimit]
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Ein geänderter Datensatz wird bei der nächsten Suche mit neuem Inhalt gefunden"
+        covers: [index-erneuert]
+
+  - id: nexus.executive-cockpit
+    title: Executive Cockpit
+    group: nexus.start
+    summary: Zeigt Projektkennzahlen direkt aus dem Project Leadership OS.
+    description: |
+      Das Cockpit zählt aktive Projekte, Projekte mit Status Rot oder Gelb, überfällige Aufgaben,
+      offene Risiken und offene Entscheidungen. Es liest den kanonischen Leadership-Bestand und
+      legt keine eigenen Daten an.
+    usage:
+      - channel: web
+        text: Auf der Nexus-Startseite im Bereich Executive Cockpit.
+    rules:
+      - Aktiv ist ein Projekt, dessen Phase nicht „Abgeschlossen“ ist.
+      - Überfällig ist eine Aufgabe mit Fälligkeit vor dem heutigen Kalendertag und Status weder „Erledigt“ noch „Geschlossen“.
+    dependsOn: [leadership.fachmodul]
+    technical:
+      components: [nexus-engine.js, nexus-ui.js]
+      uiRoutes: [home]
+    acceptance:
+      - id: kennzahlen
+        kind: effekt
+        text: Bei zwei aktiven Projekten, davon eines Rot, zeigt das Cockpit 2 aktive und 1 rotes Projekt.
+      - id: ueberfaellig
+        kind: regel
+        text: Eine erledigte Aufgabe mit vergangener Fälligkeit zählt nicht als überfällig, eine offene schon.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Cockpit zählt zwei aktive Projekte, davon ein rotes"
+        covers: [kennzahlen]
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Erledigte Aufgabe mit vergangener Fälligkeit ist nicht überfällig, offene schon"
+        covers: [ueberfaellig]
+
+  - id: nexus.startseite
+    title: Nexus-Startseite
+    group: nexus.start
+    summary: Zeigt alle Arbeitsbereiche als Karten und öffnet das gewählte Modul.
+    description: |
+      Nexus ist die Startseite von FORGE 3.0. Karten für Intelligence, Wissen, Agenten,
+      Dokumente und Flows führen in die bestehenden Module. Die klassische Studio-Übersicht
+      mit allen Anwendungen bleibt über „Studio-Übersicht“ erreichbar.
+    usage:
+      - channel: web
+        text: "Seitenleiste „FORGE Nexus“; Karte anklicken. „Studio-Übersicht“ zeigt alle Anwendungen."
+    rules:
+      - Das Anzeigen der Startseite startet keine Modellaufrufe, Agentenaufträge oder Flows und ändert keine Daten.
+    dependsOn: []
+    technical:
+      components: [nexus-ui.js, nexus.css, FORGE_Studio_1.0.html]
+      uiRoutes: [home, studio]
+      notes: ["Navigation über die vorhandenen Dispatcher (`nxdispatch`), keine eigenen HTTP-Endpunkte."]
+    acceptance:
+      - id: karten-oeffnen-module
+        kind: effekt
+        text: Ein Klick auf eine Arbeitsbereichskarte öffnet das zugehörige Modul.
+      - id: keine-nebenwirkung
+        kind: regel
+        text: Beim Anzeigen der Startseite gehen keine Anfragen an KI-, Agenten- oder Node-RED-Endpunkte, und die Workspace-Revision bleibt gleich.
+    evidence:
+      - kind: e2e
+        file: tests/browser/nexus.test.js
+        test: "Ein Klick auf eine Arbeitsbereichskarte öffnet das zugehörige Modul"
+        covers: [karten-oeffnen-module]
+      - kind: e2e
+        file: tests/browser/nexus.test.js
+        test: "Beim Anzeigen der Startseite gehen keine Anfragen an KI, Agenten oder Node-RED, die Revision bleibt gleich"
+        covers: [keine-nebenwirkung]
+
+  - id: nexus.marketplace
+    title: Vorlagen-Marketplace
+    group: nexus.einrichtung
+    summary: Installiert eine von vier mitgelieferten App-Vorlagen als neue Anwendung.
+    description: |
+      Lokaler Katalog ohne Konto und ohne Downloads. Vorlagen sind Projektstudio, Immobilien,
+      Inventar und Kontakte. Die Vorschau zeigt Tabellen, Felder und die Zahl der Beispieldatensätze.
+      Erst „Installieren“ legt die Anwendung an.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Marketplace“ → „Vorschau & installieren“ → bestätigen."
+    rules:
+      - Die Installation vergibt neue IDs und lässt bestehende Anwendungen unverändert.
+      - Bei Namensgleichheit erhält die neue Anwendung einen eindeutigen Namen.
+    dependsOn: []
+    technical:
+      components: [nexus-ui.js, FORGE_Studio_1.0.html]
+      uiRoutes: [market]
+      notes: ["Einzige Schreiboperation von Nexus: bestätigte Vorlageninstanz über `change(..., false)`."]
+    acceptance:
+      - id: vorlage-installiert
+        kind: effekt
+        text: Nach dem Installieren von „Inventar“ gibt es eine neue Anwendung mit den Tabellen und Beispieldatensätzen der Vorschau.
+      - id: namenskonflikt
+        kind: regel
+        text: Ein zweites Installieren derselben Vorlage erzeugt eine weitere Anwendung mit anderem Namen und anderen IDs.
+    evidence:
+      - kind: e2e
+        file: tests/browser/nexus.test.js
+        test: "Installierte Vorlage Inventar ergibt eine neue Anwendung mit Tabellen und Beispieldaten der Vorschau"
+        covers: [vorlage-installiert]
+      - kind: e2e
+        file: tests/browser/nexus.test.js
+        test: "Zweite Installation derselben Vorlage ergibt eine weitere Anwendung mit anderem Namen und anderen IDs"
+        covers: [namenskonflikt]
+
+  - id: nexus.onboarding
+    title: Geführte Einrichtung
+    group: nexus.einrichtung
+    summary: Führt in sieben Schritten durch Betriebsart, Speicherung, Schutz, erste App, Backup, KI und Recovery-Übung.
+    description: |
+      Betriebsart, lokaler Speicher, Workspace-Tresor und Dateitresor zeigen ihren Status aus dem aktuellen
+      Betriebszustand; die übrigen Schritte erklären, was zu tun ist. Jeder Schritt verlinkt die passende Einstellung.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Onboarding“."
+    rules:
+      - Der Status wird aus dem Betriebszustand abgeleitet und nicht als bestandene Prüfung gespeichert.
+    dependsOn: []
+    technical:
+      components: [nexus-ui.js]
+      uiRoutes: [onboard]
+    acceptance:
+      - id: sieben-schritte
+        kind: effekt
+        text: Die Einrichtung zeigt sieben Schritte; im Servermodus meldet Schritt 1 „Servermodus erkannt“, ohne Tresor meldet Schritt 3 „Tresor nicht aktiv“.
+    evidence:
+      - kind: e2e
+        file: tests/browser/nexus.test.js
+        test: "Einrichtung zeigt sieben Schritte mit Betriebsart und Tresorstatus aus dem Betriebszustand"
+        covers: [sieben-schritte]

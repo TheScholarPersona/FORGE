@@ -1,0 +1,113 @@
+[
+  {
+    "id": "f025000000000001",
+    "type": "tab",
+    "label": "FORGE 2.5 • Wissensquellen",
+    "disabled": false,
+    "info": "Manueller, lesender Diagnoseflow. Gibt nur Anzahl und Revision aus. FORGE_BASE_URL und FORGE_API_TOKEN setzen."
+  },
+  {
+    "id": "f02501",
+    "type": "inject",
+    "z": "f025000000000001",
+    "name": "Wissensquellen abrufen",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 100,
+    "wires": [
+      [
+        "f02502"
+      ]
+    ]
+  },
+  {
+    "id": "f02502",
+    "type": "function",
+    "z": "f025000000000001",
+    "name": "Autorisierter Katalogabruf",
+    "func": "const base=env.get('FORGE_BASE_URL'),token=env.get('FORGE_API_TOKEN');if(!base||!token){node.error('FORGE environment missing');return null;}return {method:'GET',url:base.replace(/\\/$/,'')+'/api/nodered/knowledge/sources?limit=20',headers:{Authorization:'Bearer '+token}};",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 100,
+    "wires": [
+      [
+        "f02503"
+      ]
+    ]
+  },
+  {
+    "id": "f02503",
+    "type": "http request",
+    "z": "f025000000000001",
+    "name": "FORGE HTTP",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 660,
+    "y": 100,
+    "wires": [
+      [
+        "f02504"
+      ]
+    ]
+  },
+  {
+    "id": "f02504",
+    "type": "function",
+    "z": "f025000000000001",
+    "name": "Nur Diagnose ausgeben",
+    "func": "if(msg.statusCode!==200||!Array.isArray(msg.payload?.sources)){node.warn('Knowledge source catalog failed: '+msg.statusCode);return null;}return {payload:{total:msg.payload.total,returned:msg.payload.sources.length,revision:msg.payload.revision}};",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 890,
+    "y": 100,
+    "wires": [
+      [
+        "f02505"
+      ]
+    ]
+  },
+  {
+    "id": "f02505",
+    "type": "debug",
+    "z": "f025000000000001",
+    "name": "Anzahl / Revision",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1130,
+    "y": 100,
+    "wires": []
+  }
+]

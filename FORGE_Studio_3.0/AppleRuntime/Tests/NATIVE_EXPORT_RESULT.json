@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "transport": "simulated WK handler; actual Swift file engine",
+  "checks": [
+    "abort before start and after three real chunks removes unfinished file; nothing published",
+    "incorrect acknowledgement cancels the actual native transfer",
+    "parallel JavaScript exports rejected; empty file completes and lease cleanup removes source",
+    "large encrypted pending-outbox backup exported through real Swift files; atomic replacement and full SHA-256 match",
+    "independent recovery of saved large backup matches complete envelope, pending change ID and workspace",
+    "SIGKILL during export; next process removes dead-owner partial files, preserves unrelated folder and rejects old token",
+    "legacy host retains small Unicode export and explicitly rejects files above 32 MiB"
+  ],
+  "bytes": 79027993,
+  "sha256": "876f70cddfe7751bcbb98dec19d297aa3723037f61d9630e98422ff229a543df",
+  "parts": 76,
+  "max_decoded_part_bytes": 1048576,
+  "max_request_json_bytes": 1398271,
+  "records": 25000,
+  "notes": 1000,
+  "native_max_bytes": 268435456
+}

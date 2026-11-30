@@ -1,0 +1,204 @@
+area: agenten
+features:
+  - id: agenten.auftrag-planen
+    title: Agentenauftrag planen
+    group: agenten.planung
+    summary: Stellt einen Auftrag aus Profil, Aufgabe, Quellen und bis zu sechs Schritten zusammen und speichert ihn.
+    description: |
+      Sechs Profile (Executive, Research, Document, Knowledge, Analysis, Process) liefern je zwei
+      Schrittvorlagen. Jeder Schritt nutzt ein erlaubtes Modell oder einen freigegebenen Node-RED-Flow.
+      „Auftrag prüfen & einreihen“ zeigt das genaue JSON; Bestätigen speichert, startet aber nichts.
+    usage:
+      - channel: web
+        text: "Seitenleiste „FORGE Agents“ → Profil → Quellen finden → Schritte → „Auftrag prüfen & einreihen“."
+      - channel: api
+        text: "`GET /api/agents/status`; `POST /api/agents/create`."
+    rules:
+      - Nur bei aktiviertem Agenten-Gateway und mit Anmeldung (`403`).
+      - Nicht erlaubte Werkzeuge, Modelle oder Flows werden abgelehnt (`400`).
+      - Höchstens 50 gespeicherte Aufträge, 6 Schritte, 12 Quellen mit zusammen 32.000 Zeichen.
+      - Der gespeicherte Plan ist unveränderlich.
+    dependsOn: [intelligenz.gateway-status]
+    technical:
+      components: [agent_gateway.py, agent-designer.js]
+      endpoints: ["GET /api/agents/status", "POST /api/agents/create"]
+      uiRoutes: [agents]
+      notes: ["Tabellen `forge_agent_jobs`, `forge_agent_log`; Umgebungsvariablen `FORGE_AGENT_ENABLE`, `FORGE_AGENT_FLOWS`."]
+    acceptance:
+      - id: gespeichert
+        kind: effekt
+        text: Ein bestätigter Auftrag erscheint in der Auftragsliste mit Status pending und 0 von n erledigten Schritten.
+      - id: ohne-anmeldung
+        kind: regel
+        text: Ohne Server-Anmeldung wird das Anlegen abgelehnt.
+        code: "403"
+      - id: flow-unerlaubt
+        kind: regel
+        text: Ein Schritt mit nicht freigegebenem Flow wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_confirmed_job_listed_pending"
+        covers: [gespeichert]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentAccessTest::test_without_login_rejected_403"
+        covers: [ohne-anmeldung]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_unapproved_flow_rejected_400"
+        covers: [flow-unerlaubt]
+
+  - id: agenten.schritt-genehmigen
+    title: Schritt prüfen und genehmigen
+    group: agenten.planung
+    summary: Zeigt Ziel, Nutzdaten und Freigabe-Hash des nächsten Schritts und genehmigt genau diesen.
+    description: |
+      Die Vorschau enthält Host, Port, Pfad, Nutzlast und SHA-256. Die Genehmigung gilt nur für
+      diesen Hash; ändert sich etwas am Schritt oder an der Freigabeliste, muss neu geprüft werden.
+      Eine Genehmigung lässt sich widerrufen.
+    usage:
+      - channel: web
+        text: "Auftrag → „Nächsten Schritt prüfen & genehmigen“; Widerrufen in den Auftragsdetails."
+      - channel: api
+        text: "`GET /api/agents/preview?id=…`; `POST /api/agents/approve` mit `{id, digest}`; `POST /api/agents/revoke`."
+    rules:
+      - Weicht der Hash von der aktuellen Vorschau ab, wird abgelehnt (`400`).
+      - Das Ergebnis des vorherigen Schritts geht nur auf Wunsch und höchstens mit 1.200 Zeichen mit.
+    dependsOn: [agenten.auftrag-planen]
+    technical:
+      components: [agent_gateway.py, agent-designer.js]
+      endpoints: ["GET /api/agents/preview", "POST /api/agents/approve", "POST /api/agents/revoke"]
+      uiRoutes: [agents]
+    acceptance:
+      - id: genehmigt
+        kind: effekt
+        text: Nach Genehmigung mit dem Hash der Vorschau hat der Auftrag den Status approved.
+      - id: hash-veraltet
+        kind: regel
+        text: Eine Genehmigung mit abweichendem Hash wird abgelehnt.
+        code: "400"
+      - id: widerruf
+        kind: effekt
+        text: Nach dem Widerruf ist der Auftrag wieder pending und kann nicht gestartet werden.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_approve_with_preview_digest"
+        covers: [genehmigt]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_approve_with_wrong_digest_rejected_400"
+        covers: [hash-veraltet]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_revoke_returns_to_pending_and_blocks_start"
+        covers: [widerruf]
+
+  - id: agenten.schritt-ausfuehren
+    title: Genehmigten Schritt ausführen
+    group: agenten.ausfuehrung
+    summary: Startet ausdrücklich den genehmigten Schritt an Ollama oder Node-RED und speichert das Ergebnis.
+    description: |
+      Der Status running wird vor dem externen Aufruf in SQLite festgeschrieben. Scheitert der Aufruf,
+      wird der Schritt als uncertain markiert und nie automatisch wiederholt. Mit Hintergrund-Worker
+      läuft der Schritt asynchron.
+    usage:
+      - channel: web
+        text: "Auftrag → „Genehmigten Schritt starten“."
+      - channel: api
+        text: "`POST /api/agents/execute` mit `{id, digest}`."
+    rules:
+      - Ohne passende Genehmigung wird nicht ausgeführt (`400`).
+      - Läuft im Worker bereits ein Auftrag, wird abgelehnt (`409`).
+      - Ein unterbrochener Schritt wird nicht erneut gesendet.
+    dependsOn: [agenten.schritt-genehmigen]
+    technical:
+      components: [agent_gateway.py, FORGE_Hardened.py, agent-designer.js]
+      endpoints: ["POST /api/agents/execute"]
+      uiRoutes: [agents]
+    acceptance:
+      - id: ergebnis
+        kind: effekt
+        text: Ein ausgeführter Chat-Schritt speichert die Antwort; der Auftrag ist danach pending (weitere Schritte) oder succeeded.
+      - id: ohne-genehmigung
+        kind: regel
+        text: Ein nicht genehmigter Schritt wird nicht ausgeführt.
+        code: "400"
+      - id: worker-belegt
+        kind: regel
+        text: Ein zweiter Start während eines laufenden Worker-Schritts wird abgelehnt.
+        code: "409"
+      - id: unsicher
+        kind: regel
+        text: Ist das Ziel nicht erreichbar, wird der Schritt uncertain und es erfolgt kein zweiter Aufruf.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_executed_chat_step_stores_answer"
+        covers: [ergebnis]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_unapproved_step_rejected_400"
+        covers: [ohne-genehmigung]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentWorkerTest::test_second_start_while_worker_busy_rejected_409"
+        covers: [worker-belegt]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentFailureTest::test_unreachable_target_marks_uncertain_without_retry"
+        covers: [unsicher]
+
+  - id: agenten.auftraege-verwalten
+    title: Aufträge einsehen, abbrechen und löschen
+    group: agenten.ausfuehrung
+    summary: Listet Aufträge mit Fortschritt, zeigt Details mit Protokoll, bricht ab und entfernt fertige Aufträge.
+    description: |
+      Das Protokoll hält je Auftrag bis zu 200 Ereignisse. Abbrechen macht externe Wirkungen nicht rückgängig.
+    usage:
+      - channel: web
+        text: "FORGE Agents → Auftragsliste → Details, Abbrechen, Löschen."
+      - channel: api
+        text: "`GET /api/agents/jobs`, `GET /api/agents/job?id=…`, `POST /api/agents/cancel`, `POST /api/agents/delete`."
+    rules:
+      - Nur abgebrochene oder erfolgreiche Aufträge können gelöscht werden (`400`).
+      - Ein gerade laufender Worker-Schritt kann nicht abgebrochen werden (`409`).
+    dependsOn: [agenten.auftrag-planen]
+    technical:
+      components: [agent_gateway.py, FORGE_Hardened.py, agent-designer.js]
+      endpoints: ["GET /api/agents/jobs", "GET /api/agents/job", "POST /api/agents/cancel", "POST /api/agents/delete"]
+      uiRoutes: [agents]
+    acceptance:
+      - id: abgebrochen
+        kind: effekt
+        text: Ein abgebrochener Auftrag hat den Status cancelled, sein Protokoll enthält job.cancelled.
+      - id: geloescht
+        kind: effekt
+        text: Ein gelöschter Auftrag fehlt danach in der Auftragsliste.
+      - id: offen-nicht-loeschbar
+        kind: regel
+        text: Ein Auftrag im Status pending wird beim Löschen abgelehnt.
+        code: "400"
+      - id: laufend
+        kind: regel
+        text: Abbrechen eines gerade im Worker laufenden Schritts wird abgelehnt.
+        code: "409"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_cancelled_job_logged"
+        covers: [abgebrochen]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_deleted_job_removed"
+        covers: [geloescht]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentTest::test_pending_job_delete_rejected_400"
+        covers: [offen-nicht-loeschbar]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "AgentWorkerTest::test_cancel_running_worker_step_rejected_409"
+        covers: [laufend]

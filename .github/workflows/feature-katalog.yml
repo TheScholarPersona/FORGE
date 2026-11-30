@@ -1,0 +1,43 @@
+name: Feature-Katalog
+
+on:
+  push:
+  pull_request:
+
+defaults:
+  run:
+    working-directory: FORGE_Studio_3.0
+
+jobs:
+  katalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # cryptography only for the encrypted server-backup tests (betrieb.serverbackup-cli)
+      - run: python -m pip install cryptography
+      # Browser-Tests: Playwright (Version in tests/browser/package-lock.json) und Chromium
+      - run: npm ci
+        working-directory: FORGE_Studio_3.0/tests/browser
+      - run: npx playwright install --with-deps chromium
+        working-directory: FORGE_Studio_3.0/tests/browser
+      - name: Tests mit JUnit-Berichten
+        run: python tests/run.py
+      - name: Katalog gegen Code und Testberichte prüfen
+        if: always()
+        run: PYTHONPATH=tools python -m feature_catalog check --reports reports
+      - name: Ansicht und Capability Map erzeugen
+        if: always()
+        run: PYTHONPATH=tools python -m feature_catalog build --reports reports --out catalog/dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: feature-katalog
+          path: |
+            FORGE_Studio_3.0/catalog/dist
+            FORGE_Studio_3.0/reports

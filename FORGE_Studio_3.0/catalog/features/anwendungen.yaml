@@ -1,0 +1,250 @@
+area: anwendungen
+features:
+
+  - id: anwendungen.anwendung-verwalten
+    title: Anwendung anlegen und verwalten
+    group: anwendungen.datenmodell
+    summary: Legt eigene Anwendungen an, benennt sie um und löscht sie.
+    description: |
+      Eine Anwendung bündelt Tabellen zu einem Thema, etwa Kontakte oder Inventar. Sie erscheint
+      in der Studio-Übersicht und in der Navigation.
+    usage:
+      - channel: web
+        text: "„Anwendung erstellen“ in der Studio-Übersicht; „Bearbeiten“ bzw. „Anwendung löschen“ in der Anwendung."
+    rules:
+      - Der Name ist Pflicht und höchstens 150 Zeichen lang.
+      - Der Server lehnt einen Workspace mit doppelten IDs ab (`400`).
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [studio, app]
+      notes: ["Tabelle `forge_apps`; Prüfung in `validate()`."]
+    acceptance:
+      - id: angelegt
+        kind: effekt
+        text: Eine neu angelegte Anwendung erscheint nach dem Neuladen mit ihrem Namen in der Übersicht.
+      - id: geloescht
+        kind: effekt
+        text: Nach dem Löschen ist die Anwendung samt Tabellen nicht mehr vorhanden.
+      - id: doppelte-id
+        kind: regel
+        text: Ein Workspace mit zwei Objekten gleicher ID wird vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_duplicate_ids_rejected_400"
+        covers: [doppelte-id]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Neue Anwendung erscheint nach dem Neuladen mit ihrem Namen in der Übersicht"
+        covers: [angelegt]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Nach dem Löschen ist die Anwendung samt Tabellen nicht mehr vorhanden"
+        covers: [geloescht]
+
+  - id: anwendungen.tabellen-felder
+    title: Tabellen und Felder definieren
+    group: anwendungen.datenmodell
+    summary: Legt Tabellen an und definiert Felder aus elf Feldtypen.
+    description: |
+      Feldtypen sind Text, Langtext, Zahl, Währung, Datum, Ja/Nein, Auswahl, E-Mail, URL,
+      Beziehung und Formel. Felder können Pflicht sein; Auswahlfelder haben feste Optionen.
+    usage:
+      - channel: web
+        text: "In einer Anwendung „Neue Tabelle“, dann „Feld hinzufügen“."
+    rules:
+      - Nur die elf bekannten Feldtypen sind zulässig, sonst lehnt der Server ab (`400`).
+      - Ein Beziehungsfeld muss auf eine vorhandene Tabelle zeigen.
+    dependsOn: [anwendungen.anwendung-verwalten]
+    technical:
+      components: [FORGE_Studio_1.0.html, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [app]
+      notes: ["Tabellen `forge_tables`, `forge_fields`."]
+    acceptance:
+      - id: feld-angelegt
+        kind: effekt
+        text: Eine Tabelle mit einem Auswahlfeld mit drei Optionen bietet beim Erfassen genau diese Optionen an.
+      - id: unbekannter-typ
+        kind: regel
+        text: Ein Feld mit unbekanntem Typ wird vom Server abgelehnt.
+        code: "400"
+      - id: beziehungsziel
+        kind: regel
+        text: Ein Beziehungsfeld auf eine nicht vorhandene Tabelle wird abgelehnt.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_unknown_field_type_rejected_400"
+        covers: [unbekannter-typ]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_relation_to_missing_table_rejected_400"
+        covers: [beziehungsziel]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Auswahlfeld mit drei Optionen bietet beim Erfassen genau diese Optionen an"
+        covers: [feld-angelegt]
+
+  - id: anwendungen.datensaetze
+    title: Datensätze erfassen und bearbeiten
+    group: anwendungen.datensaetze
+    summary: Erfasst, bearbeitet, sucht und löscht Datensätze mit typgerechter Prüfung.
+    description: |
+      Datensätze werden in einem Formular erfasst. Pflichtfelder, Zahlen, Datumswerte, E-Mail
+      und URL werden geprüft. Die Tabellenansicht bietet Suche und Sortierung.
+    usage:
+      - channel: web
+        text: "In einer Tabelle „Datensatz erstellen“; Zeile anklicken zum Bearbeiten."
+    rules:
+      - Pflichtfelder müssen ausgefüllt sein.
+      - Werte von Formelfeldern werden nie gespeichert.
+    dependsOn: [anwendungen.tabellen-felder]
+    technical:
+      components: [FORGE_Studio_1.0.html, FORGE_Server.py]
+      uiRoutes: [app]
+      notes: ["Tabellen `forge_records`, `forge_values`."]
+    acceptance:
+      - id: gespeichert
+        kind: effekt
+        text: Ein erfasster Datensatz ist nach dem Neuladen mit allen Werten lesbar.
+      - id: pflichtfeld
+        kind: regel
+        text: Ohne Wert im Pflichtfeld wird der Datensatz nicht gespeichert und das Feld markiert.
+    evidence:
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Erfasster Datensatz ist nach dem Neuladen mit allen Werten lesbar"
+        covers: [gespeichert]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Ohne Wert im Pflichtfeld wird der Datensatz nicht gespeichert"
+        covers: [pflichtfeld]
+
+  - id: anwendungen.beziehungsdesigner
+    title: Beziehungsdesigner
+    group: anwendungen.datenmodell
+    summary: Zeigt das Datenmodell als Diagramm und legt neue Beziehungen zwischen Tabellen an.
+    description: |
+      Karten je Tabelle lassen sich verschieben und zoomen. Der Inspector zeigt Felder sowie
+      ein- und ausgehende Beziehungen. „Beziehung erstellen“ legt ein optionales Beziehungsfeld an;
+      vorhandene Datensätze bleiben unverändert.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Beziehungsdesigner“ → „Beziehung erstellen“."
+    rules:
+      - Register des Project Leadership OS sind weder Quelle noch Ziel einer neuen Beziehung.
+      - Kartenpositionen gelten nur für die laufende Sitzung.
+    dependsOn: [anwendungen.tabellen-felder]
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [graph]
+    acceptance:
+      - id: beziehung-angelegt
+        kind: effekt
+        text: Nach „Beziehung erstellen“ hat die Quelltabelle ein neues Beziehungsfeld auf die Zieltabelle, und das Diagramm zeigt die Kante.
+      - id: leadership-gesperrt
+        kind: regel
+        text: Leadership-Register werden in der Auswahl für Quelle und Ziel nicht angeboten.
+    evidence:
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Beziehung erstellen legt ein Beziehungsfeld an und das Diagramm zeigt die Kante"
+        covers: [beziehung-angelegt]
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Leadership-Register werden als Quelle und Ziel einer neuen Beziehung nicht angeboten"
+        covers: [leadership-gesperrt]
+
+  - id: anwendungen.json-backup
+    title: JSON-Backup exportieren und wiederherstellen
+    group: anwendungen.austausch
+    summary: Exportiert den gesamten Workspace als JSON und stellt ihn nach Vorschau wieder her.
+    description: |
+      Das Backup enthält alle Anwendungen, Ansichten, Dashboards, Workflows, Dokument-Metadaten
+      und Mind-Daten, aber keine Dateiinhalte. Die Wiederherstellung ersetzt den Workspace erst nach Bestätigung.
+    usage:
+      - channel: web
+        text: "Kopfleiste „Backup“ bzw. „Import“ → „Backup wiederherstellen“."
+    rules:
+      - Ein ungültiges oder fremdes Dateiformat wird abgelehnt, der bisherige Workspace bleibt erhalten.
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+      notes: ["Format `forge-studio`, Version 1."]
+    acceptance:
+      - id: rundlauf
+        kind: effekt
+        text: Ein exportiertes und in einen leeren Workspace importiertes Backup ergibt dieselben Anwendungen und Datensätze.
+      - id: ungueltig
+        kind: regel
+        text: Eine JSON-Datei mit falschem Format wird abgelehnt, ohne den Workspace zu verändern.
+    evidence:
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Exportiertes und importiertes Backup ergibt dieselben Anwendungen und Datensätze"
+        covers: [rundlauf]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "JSON-Datei mit falschem Format wird abgelehnt, ohne den Workspace zu verändern"
+        covers: [ungueltig]
+
+  - id: anwendungen.csv-export
+    title: Tabelle als CSV exportieren
+    group: anwendungen.austausch
+    summary: Exportiert eine Tabelle als CSV einschließlich berechneter Formelwerte.
+    description: |
+      Der Export enthält eine Spalte je Feld. Formelfelder erscheinen mit ihrem berechneten Ergebnis.
+    usage:
+      - channel: web
+        text: "In einer Tabelle „CSV“."
+    rules: []
+    dependsOn: [anwendungen.datensaetze]
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [app]
+    acceptance:
+      - id: spalten
+        kind: effekt
+        text: Die CSV-Datei einer Tabelle mit zwei Datensätzen hat eine Kopfzeile mit allen Feldnamen und zwei Datenzeilen.
+    evidence:
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "CSV einer Tabelle mit zwei Datensätzen hat Kopfzeile und zwei Datenzeilen"
+        covers: [spalten]
+
+  - id: anwendungen.workspace-zuruecksetzen
+    title: Workspace zurücksetzen
+    group: anwendungen.austausch
+    summary: Löscht nach Bestätigung alle Daten dieses Workspace im Browser.
+    description: |
+      Für Testinstanzen. Vorher ein Backup exportieren; die Aktion lässt sich nicht rückgängig machen.
+    usage:
+      - channel: web
+        text: "„Daten & Einstellungen“ → „Alle Daten löschen“."
+    rules:
+      - Ohne ausdrückliche Bestätigung wird nichts gelöscht.
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+    acceptance:
+      - id: leer
+        kind: effekt
+        text: Nach Bestätigung zeigt die Studio-Übersicht keine Anwendungen mehr.
+      - id: abbruch
+        kind: regel
+        text: Bei Abbruch der Bestätigung bleiben alle Anwendungen erhalten.
+    evidence:
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Nach bestätigtem Zurücksetzen zeigt die Übersicht keine Anwendungen mehr"
+        covers: [leer]
+      - kind: e2e
+        file: tests/browser/core.test.js
+        test: "Bei Abbruch des Zurücksetzens bleiben alle Anwendungen erhalten"
+        covers: [abbruch]

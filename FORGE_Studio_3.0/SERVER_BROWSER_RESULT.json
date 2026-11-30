@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "records": 25000,
+  "notes": 1000,
+  "checks": [
+    "UI edit persisted through authenticated hardened server with 25k records / 1k notes",
+    "independent clients retain both conflicting values until explicit UI choice",
+    "same-profile stale window is blocked; newer local work survives reload and sync",
+    "server restart retains SQLite data and accepts subsequent UI edit",
+    "cached PWA shell and unsynced IndexedDB work survive two offline browser process restarts",
+    "reconnect uploads offline edit once; reload causes no duplicate revision",
+    "complete fixture preserved, server integrity OK, targeted cell writer observed, no JS runtime errors"
+  ],
+  "timings_ms": {
+    "large_server_start": 1474.47,
+    "first_edit_to_server": 3227.26,
+    "offline_cold_start": 230.35
+  },
+  "errors": [],
+  "application_sha256": "7e8870487e3e364254f39442a0527a1de60cb6a10651acb3cf34020c85191ca2",
+  "service_worker_sha256": "3efa882e10b10a564a28cc1ed4a40a23cf1e6c9695b3bac4eba8cb16ec4f383c",
+  "browser": "151.0.7922.34",
+  "observed_cell_commits": 5
+}

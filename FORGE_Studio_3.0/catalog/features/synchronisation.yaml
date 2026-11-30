@@ -1,0 +1,225 @@
+area: synchronisation
+features:
+  - id: synchronisation.offline-app
+    title: Installierbare Offline-App
+    group: synchronisation.lokal
+    summary: Lässt sich zum Home-Bildschirm hinzufügen und startet die Oberfläche auch ohne Netz.
+    description: |
+      Der Service Worker speichert nur die Anwendungsoberfläche, niemals API-Antworten. Daten liegen
+      im lokalen Primärspeicher.
+    usage:
+      - channel: web
+        text: "In Safari „Teilen“ → „Zum Home-Bildschirm“; danach offline starten."
+    rules:
+      - API-Antworten werden nie im Service-Worker-Cache gespeichert.
+    dependsOn: [synchronisation.primaerspeicher]
+    technical:
+      components: [sw.js, manifest.webmanifest, icon-192.png, icon-512.png, FORGE_Server.py]
+      endpoints: ["GET /sw.js", "GET /manifest.webmanifest", "GET /icon-192.png", "GET /icon-512.png"]
+      notes: ["Cache `forge-shell-v30-nexus3`."]
+    acceptance:
+      - id: offline-start
+        kind: effekt
+        text: Nach einem Online-Start lädt die Oberfläche bei getrenntem Netz aus dem Cache.
+      - id: keine-api
+        kind: regel
+        text: Der Cache enthält keine Antwort eines `/api/`-Pfads.
+    evidence:
+      - kind: unit
+        file: tests/unit/service-worker.test.js
+        test: "Nach einem Online-Start lädt die Oberfläche bei getrenntem Netz aus dem Cache"
+        covers: [offline-start]
+      - kind: unit
+        file: tests/unit/service-worker.test.js
+        test: "Der Cache enthält nie eine Antwort eines /api/-Pfads"
+        covers: [keine-api]
+
+  - id: synchronisation.delta-sync
+    title: Delta-Synchronisation mit dem Server
+    group: synchronisation.abgleich
+    summary: Überträgt nur die Änderungen zwischen Gerät und Server, geprüft über Revision und Head-Token.
+    description: |
+      Der Client hält Basis und lokalen Stand, berechnet nach dem Drei-Wege-Abgleich ein Delta und
+      sendet es mit stabiler Änderungs-ID. Der Server prüft Revision und Token, validiert, schreibt
+      Workspace, Ereignisse, Audit und Journal in einer Transaktion. Bei Lücken im Journal sendet er
+      einen vollständigen Snapshot.
+    usage:
+      - channel: web
+        text: "Automatisch etwa alle fünf Sekunden; „Jetzt abgleichen“ in der Kopfleiste oder im Sync Control Center."
+      - channel: api
+        text: "`GET /api/sync?stream=…&token=…&revision=…`; `POST /api/sync` mit `changeId`, `baseRevision`, `patch`."
+    rules:
+      - Veraltete Basisrevision oder fremder Token wird abgelehnt (`409`).
+      - Eine wiederholte Änderungs-ID mit gleichem Inhalt liefert das frühere Ergebnis, ohne erneut zu schreiben.
+      - Eine wiederverwendete Änderungs-ID mit anderem Inhalt wird abgelehnt (`409`).
+      - Ein ungültiger Patch wird abgelehnt und nichts geschrieben (`400`).
+    dependsOn: [synchronisation.primaerspeicher]
+    technical:
+      components: [advanced-sync.js, delta-sync.js, delta_sync.py, FORGE_Server.py, FORGE_Studio_1.0.html]
+      endpoints: ["GET /api/sync", "POST /api/sync"]
+      uiRoutes: [settings]
+      notes: ["Tabellen `forge_sync_meta`, `forge_sync_journal`; inkrementelles Schreiben nur geänderter Zeilen (`write_workspace_rows`)."]
+    acceptance:
+      - id: delta-uebernommen
+        kind: effekt
+        text: Eine Feldänderung auf Gerät A ist nach dem Abgleich auf Gerät B sichtbar; der Server erhöht die Revision um 1.
+      - id: nur-delta
+        kind: effekt
+        text: Ist der Cursor aktuell, liefert der Abruf ein Delta mit den Änderungen statt eines Snapshots.
+      - id: veraltet
+        kind: regel
+        text: Ein Patch mit veralteter Basisrevision wird abgelehnt und ändert nichts.
+        code: "409"
+      - id: wiederholung
+        kind: regel
+        text: Das erneute Senden derselben Änderung liefert dieselbe Revision mit replayed true.
+      - id: ungueltiger-patch
+        kind: regel
+        text: Ein Patch, der einen ungültigen Workspace ergibt, wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DeltaSyncTest::test_change_reaches_second_device"
+        covers: [delta-uebernommen]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DeltaSyncTest::test_current_cursor_gets_delta_not_snapshot"
+        covers: [nur-delta]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DeltaSyncTest::test_stale_base_revision_rejected_409"
+        covers: [veraltet]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DeltaSyncTest::test_same_change_replayed_without_second_write"
+        covers: [wiederholung]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DeltaSyncTest::test_invalid_patch_rejected_400"
+        covers: [ungueltiger-patch]
+
+  - id: synchronisation.snapshot-speichern
+    title: Vollständigen Workspace speichern
+    group: synchronisation.abgleich
+    summary: Liest und schreibt den ganzen Workspace in einem Zug, abgesichert durch die Basisrevision.
+    description: |
+      Der ältere Weg ohne Delta, genutzt etwa beim ersten Hochladen. Vor jedem Schreiben entsteht
+      eine automatische Sicherung.
+    usage:
+      - channel: api
+        text: "`GET /api/workspace`; `POST /api/workspace` mit `workspace` und `baseRevision`."
+    rules:
+      - Weicht die Basisrevision ab, wird abgelehnt (`409`).
+      - Ein ungültiger Workspace wird abgelehnt (`400`).
+    dependsOn: []
+    technical:
+      components: [FORGE_Server.py]
+      endpoints: ["GET /api/workspace", "POST /api/workspace"]
+    acceptance:
+      - id: gespeichert
+        kind: effekt
+        text: Ein gespeicherter Workspace ist danach mit der neuen Revision über GET lesbar.
+      - id: konflikt
+        kind: regel
+        text: Ein Schreiben mit veralteter Basisrevision wird abgelehnt und meldet die aktuelle Revision.
+        code: "409"
+      - id: ungueltig
+        kind: regel
+        text: Ein Workspace mit falschem Format wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "SnapshotTest::test_saved_workspace_readable_with_new_revision"
+        covers: [gespeichert]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "SnapshotTest::test_stale_base_revision_rejected_409"
+        covers: [konflikt]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "SnapshotTest::test_invalid_format_rejected_400"
+        covers: [ungueltig]
+
+  - id: synchronisation.geraete
+    title: Geräte und Journal verwalten
+    group: synchronisation.abgleich
+    summary: Benennt Geräte, zeigt Registry und Journal und entfernt fremde Diagnoseeinträge.
+    description: |
+      Das Sync Control Center zeigt bestätigte Serverrevision, lokale Revision, Outbox, Gerätekennung,
+      Cursor und die zuletzt übertragenen Bytes.
+    usage:
+      - channel: web
+        text: "„Daten & Einstellungen“ → Sync Control Center → „Gerät benennen“, „Geräte & Journal“."
+      - channel: api
+        text: "`POST /api/sync/device`, `POST /api/sync/device/remove`, `GET /api/sync/devices`."
+    rules:
+      - Gerätename 1 bis 80 Zeichen, Kennung als UUID; sonst Ablehnung (`400`).
+      - Es werden höchstens 200 Geräte gehalten.
+    dependsOn: [synchronisation.delta-sync]
+    technical:
+      components: [advanced-sync.js, FORGE_Server.py, delta_sync.py]
+      endpoints: ["POST /api/sync/device", "POST /api/sync/device/remove", "GET /api/sync/devices"]
+      uiRoutes: [settings]
+      notes: ["Tabelle `forge_sync_devices`."]
+    acceptance:
+      - id: benannt
+        kind: effekt
+        text: Ein benanntes Gerät erscheint mit Namen in der Geräteliste; nach dem Entfernen fehlt es.
+      - id: ungueltige-kennung
+        kind: regel
+        text: Eine Registrierung mit Kennung, die keine UUID ist, wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DevicesTest::test_named_device_listed_and_removed"
+        covers: [benannt]
+      - kind: integration
+        file: tests/integration/test_sync.py
+        test: "DevicesTest::test_non_uuid_device_rejected_400"
+        covers: [ungueltige-kennung]
+
+  - id: synchronisation.primaerspeicher
+    title: Lokaler Primärspeicher im Browser
+    group: synchronisation.lokal
+    summary: Speichert den Workspace transaktional in IndexedDB und zeigt den Speicherstatus an.
+    description: |
+      Änderungen gehen zuerst in den Arbeitsspeicher und werden über eine Warteschlange bestätigt
+      gespeichert. Die Kopfleiste zeigt „IndexedDB · bestätigt“, ausstehende Schreibvorgänge oder
+      einen Speicherfehler. Vorhandene LocalStorage-Daten werden beim ersten Start einmalig übernommen.
+    usage:
+      - channel: web
+        text: "Statusanzeige in der Kopfleiste; „Daten & Einstellungen“ → „Dauerhaften Browserspeicher anfragen“, „Arbeitsstand & Sync-Basis sichern“."
+    rules:
+      - Erkennt FORGE parallele Änderungen oder einen Transaktionsfehler, werden weitere Schreibvorgänge gestoppt und der letzte bestätigte Stand bleibt erhalten.
+      - Die Übernahme aus LocalStorage erfolgt nur, wenn noch kein IndexedDB-Eintrag existiert.
+    dependsOn: []
+    technical:
+      components: [primary-storage.js, FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+      notes: ["Datenbank `forge-primary-v1`, Object Store `workspaces`; Schlüssel `forge.shared.offline.v4`, `forge.studio.v1`, `forge.studio.sqlite.v2`."]
+    acceptance:
+      - id: bestaetigt
+        kind: effekt
+        text: Ein gespeicherter Datensatz ist nach Neuladen vorhanden und der Status zeigt „bestätigt“.
+      - id: parallele-aenderung
+        kind: regel
+        text: Ändert ein zweites Fenster denselben Eintrag, meldet das erste einen Speicherfehler statt den fremden Stand zu überschreiben.
+      - id: migration-einmalig
+        kind: regel
+        text: Ein vorhandener LocalStorage-Stand wird nur übernommen, wenn IndexedDB noch leer ist.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Ändert ein zweites Fenster denselben Eintrag, meldet das erste einen Fehler statt zu überschreiben"
+        covers: [parallele-aenderung]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Ein LocalStorage-Stand wird nur übernommen, wenn IndexedDB noch leer ist"
+        covers: [migration-einmalig]
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Gespeicherter Datensatz ist nach dem Neuladen vorhanden und der Status zeigt bestätigt"
+        covers: [bestaetigt]

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "f027000000000001",
+    "type": "tab",
+    "label": "FORGE 2.7 · Agent Step Review",
+    "disabled": false,
+    "info": "Read-only diagnostic; no debug, external calls or writes. Execution ID returned for correlation, not durable deduplication."
+  },
+  {
+    "id": "f02701",
+    "type": "http in",
+    "z": "f027000000000001",
+    "name": "POST /forge/agent-review",
+    "url": "/forge/agent-review",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 100,
+    "wires": [
+      [
+        "f02702"
+      ]
+    ]
+  },
+  {
+    "id": "f02702",
+    "type": "function",
+    "z": "f027000000000001",
+    "name": "Token + Agentenschritt prüfen",
+    "func": "const token=env.get('FORGE_FLOW_TOKEN');const p=msg.payload;const auth=msg.req?.headers?.authorization;if(!token||auth!=='Bearer '+token){msg.statusCode=403;msg.payload={error:'Forbidden'};return msg;}const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;if(!p||!uuid.test(p.jobId)||!Number.isInteger(p.step)||p.step<1||p.step>6||p.executionId!==p.jobId+':'+p.step||typeof p.question!=='string'||!p.question.trim()||p.question.length>6000||!Array.isArray(p.sources)||!p.sources.length||p.sources.length>12||p.sources.some((s,i)=>!s||s.label!=='S'+(i+1)||typeof s.ref!=='string'||typeof s.excerpt!=='string'||typeof s.title!=='string')||p.sources.reduce((n,s)=>n+s.excerpt.length,0)>32000){msg.statusCode=400;msg.payload={error:'Invalid agent step'};return msg;}msg.statusCode=200;msg.payload={accepted:true,executionId:p.executionId,sourceCount:p.sources.length,processed:false};return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 490,
+    "y": 100,
+    "wires": [
+      [
+        "f02703"
+      ]
+    ]
+  },
+  {
+    "id": "f02703",
+    "type": "http response",
+    "z": "f027000000000001",
+    "name": "Nur Status",
+    "statusCode": "",
+    "headers": {
+      "Cache-Control": "no-store"
+    },
+    "x": 770,
+    "y": 100,
+    "wires": []
+  }
+]

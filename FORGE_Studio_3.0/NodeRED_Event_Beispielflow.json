@@ -1,0 +1,151 @@
+[
+  {
+    "id": "f020000000000001",
+    "type": "tab",
+    "label": "FORGE 2.0 • Event Feed",
+    "disabled": false,
+    "info": "Read-only demo. Manual poll; set repeat only after testing. Cursor in flow context, memory by default. 409 stops polling until manual review. Not exactly-once."
+  },
+  {
+    "id": "f02001",
+    "type": "inject",
+    "z": "f020000000000001",
+    "name": "Ereignisse abrufen",
+    "x": 140,
+    "y": 100,
+    "wires": [
+      [
+        "f02002"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "f02002",
+    "type": "function",
+    "z": "f020000000000001",
+    "name": "Token & Cursor",
+    "x": 360,
+    "y": 100,
+    "wires": [
+      [
+        "f02003"
+      ]
+    ],
+    "func": "const base=env.get('FORGE_BASE_URL'), token=env.get('FORGE_API_TOKEN'); if(!base||!token){node.error('FORGE_BASE_URL / FORGE_API_TOKEN fehlen');return null;} if(flow.get('forgeEventPaused')){node.warn('Cursor prüfen; Flow pausiert');return null;} const c=flow.get('forgeEventCursor')||{cursor:0,stream:''};msg.method='GET';msg.url=base.replace(/\\/$/,'')+'/api/nodered/events?after='+encodeURIComponent(c.cursor)+(c.stream?'&stream='+encodeURIComponent(c.stream):'')+'&limit=100';msg.headers={Authorization:'Bearer '+token};delete msg.payload;return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f02004",
+    "type": "function",
+    "z": "f020000000000001",
+    "name": "Cursor & Ausgabe (Demo)",
+    "x": 820,
+    "y": 100,
+    "wires": [
+      [
+        "f02005"
+      ]
+    ],
+    "func": "delete msg.headers;delete msg.responseUrl;const p=msg.payload;if(msg.statusCode===409){flow.set('forgeEventPaused',true);node.error('Cursor ungültig. Stream und Datenbestand prüfen; Cursor manuell zurücksetzen.');return null;}if(msg.statusCode!==200||!p||!Array.isArray(p.events)||!Number.isSafeInteger(p.cursor)){node.warn('Event-Abruf fehlgeschlagen');return null;}flow.set('forgeEventCursor',{cursor:p.cursor,stream:p.stream||''});return {payload:p.events,topic:'forge.events',hasMore:p.hasMore};",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f02003",
+    "type": "http request",
+    "z": "f020000000000001",
+    "name": "FORGE Event API",
+    "x": 590,
+    "y": 100,
+    "wires": [
+      [
+        "f02004"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": []
+  },
+  {
+    "id": "f02005",
+    "type": "debug",
+    "z": "f020000000000001",
+    "name": "Nur Ereignisse",
+    "x": 1060,
+    "y": 100,
+    "wires": [],
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg"
+  },
+  {
+    "id": "f02006",
+    "type": "inject",
+    "z": "f020000000000001",
+    "name": "Cursor bewusst zurücksetzen",
+    "x": 200,
+    "y": 200,
+    "wires": [
+      [
+        "f02007"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "f02007",
+    "type": "function",
+    "z": "f020000000000001",
+    "name": "Reset (prüfen!)",
+    "x": 490,
+    "y": 200,
+    "wires": [],
+    "func": "flow.set('forgeEventPaused',false);flow.set('forgeEventCursor',null);node.warn('Cursor zurückgesetzt; alte Ereignisse können erneut erscheinen.');return null;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  }
+]

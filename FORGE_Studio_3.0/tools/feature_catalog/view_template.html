@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>__CATALOG_TITLE__ · Feature-Katalog</title>
+<style>
+/* Layout: sticky toolbar, area/group navigation on the left, feature list on the right; one column on phones. */
+:root{
+  --bg:#f4f5f6; --surface:#ffffff; --sunken:#eceef0; --fg:#1d2226; --muted:#5d666e; --line:#d9dde1;
+  --accent:#0d6b63; --accent-soft:#dcefed; --accent-fg:#ffffff;
+  --ok:#1d7a46; --ok-bg:#e1f2e8; --part:#9a6200; --part-bg:#fbeed6; --miss:#b3261e; --miss-bg:#f9e3e1; --note:#3b5f8f; --note-bg:#e3ebf6;
+  --f-ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121518; --surface:#1a1e22; --sunken:#22272c; --fg:#e4e8eb; --muted:#99a3ab; --line:#2e353b;
+  --accent:#4fc1b4; --accent-soft:#16332f; --accent-fg:#0b1513;
+  --ok:#6fd29a; --ok-bg:#163020; --part:#f0b65a; --part-bg:#3a2b12; --miss:#f08a82; --miss-bg:#3a1b19; --note:#8fb3e6; --note-bg:#1a2738;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121518; --surface:#1a1e22; --sunken:#22272c; --fg:#e4e8eb; --muted:#99a3ab; --line:#2e353b;
+  --accent:#4fc1b4; --accent-soft:#16332f; --accent-fg:#0b1513;
+  --ok:#6fd29a; --ok-bg:#163020; --part:#f0b65a; --part-bg:#3a2b12; --miss:#f08a82; --miss-bg:#3a1b19; --note:#8fb3e6; --note-bg:#1a2738;
+  color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--f-ui)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font-family:var(--f-mono);font-size:.86em;background:var(--sunken);padding:.05em .35em;border-radius:4px;overflow-wrap:anywhere}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{padding-block:28px 18px;display:flex;flex-direction:column;gap:16px}
+.eyebrow{font:600 .72rem/1 var(--f-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0;font-size:clamp(1.6rem,3.5vw,2.2rem);line-height:1.15;text-wrap:balance;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:.9rem}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.stat b{font-size:1.45rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:.8rem;color:var(--muted)}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sunken);margin-top:4px}
+.bar i{display:block;height:100%}
+.bar .ok{background:var(--ok)} .bar .part{background:var(--part)} .bar .miss{background:var(--miss)}
+@media (max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.banner{border:1px solid var(--line);border-left:4px solid var(--part);background:var(--surface);border-radius:8px;padding:10px 14px;font-size:.9rem}
+.toolbar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+.toolbar .wrap{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 11px;cursor:pointer;font-size:.88rem}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tab small{opacity:.75;font-variant-numeric:tabular-nums}
+#q{flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 10px}
+.toolbar select{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;max-width:100%}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;padding-block:18px 60px}
+nav.areas{position:sticky;top:calc(var(--tb,64px) + 12px);align-self:start;max-height:calc(100vh - var(--tb,64px) - 24px);overflow:auto;display:flex;flex-direction:column;gap:2px;font-size:.88rem}
+nav.areas button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:5px}
+nav.areas button:hover{background:var(--sunken)}
+nav.areas button[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.areas .g{padding-left:20px;color:var(--muted)}
+nav.areas .n{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:400}
+nav.areas .st{font:500 .66rem/1.6 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+#areaSelect{display:none}
+@media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}nav.areas{display:none}#areaSelect{display:block}
+  .toolbar{position:static}.toolbar .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tabs,#q,#areaSelect{grid-column:1/-1}.toolbar select{width:100%}.themebtn{margin-left:0}}
+main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.areahead{display:flex;flex-direction:column;gap:2px;padding:6px 2px 0}
+.areahead h2{margin:0;font-size:1.15rem}
+.areahead p{margin:0;color:var(--muted);font-size:.9rem}
+.card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--stripe,var(--line));border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.card.s-nachgewiesen{--stripe:var(--ok)} .card.s-teilweise{--stripe:var(--part)} .card.s-fehlt{--stripe:var(--miss)}
+.chead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between}
+.chead h3{margin:0;font-size:1.02rem;text-wrap:balance}
+.fid{font:400 .76rem/1.4 var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+.pill{font:600 .68rem/1 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;padding:4px 7px;border-radius:999px;white-space:nowrap}
+.p-nachgewiesen{background:var(--ok-bg);color:var(--ok)} .p-teilweise{background:var(--part-bg);color:var(--part)} .p-fehlt{background:var(--miss-bg);color:var(--miss)}
+.p-review{background:var(--note-bg);color:var(--note)}
+.summary{margin:0}
+.desc{margin:0;color:var(--muted);font-size:.92rem}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:.76rem;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.chip.ch{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+.sec{display:flex;flex-direction:column;gap:4px}
+.sec h4{margin:0;font:600 .72rem/1.4 var(--f-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.sec ul{margin:0;padding-left:18px;font-size:.9rem}
+.sec li{margin:2px 0}
+.usage li b{font-weight:600}
+.crit{list-style:none;padding:0!important;display:flex;flex-direction:column;gap:4px}
+.crit li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start}
+.kind{font:600 .66rem/1.7 var(--f-mono);text-transform:uppercase;padding:0 6px;border-radius:4px;background:var(--sunken);color:var(--muted)}
+.kind.regel{background:var(--note-bg);color:var(--note)}
+.cov{font-size:.78rem;color:var(--miss)} .cov.yes{color:var(--ok)}
+details.tech{border-top:1px dashed var(--line);padding-top:8px}
+details.tech summary{cursor:pointer;font-size:.86rem;color:var(--accent);font-weight:600}
+.techgrid{display:grid;gap:10px;margin-top:10px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 .68rem/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td code{white-space:nowrap}
+.dep{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-size:.88rem}
+.finding{font-size:.85rem;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start}
+.lv{font:600 .66rem/1.7 var(--f-mono);text-transform:uppercase;padding:0 6px;border-radius:4px}
+.lv-ok{background:var(--ok-bg);color:var(--ok)} .lv-Fehler{background:var(--miss-bg);color:var(--miss)} .lv-Warnung{background:var(--part-bg);color:var(--part)} .lv-Hinweis{background:var(--note-bg);color:var(--note)}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:28px;text-align:center;color:var(--muted)}
+.count{font-size:.85rem;color:var(--muted)}
+.themebtn{margin-left:auto;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:.85rem}
+@media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <span class="eyebrow">Feature-Katalog</span>
+  <h1 id="title"></h1>
+  <div class="sub" id="sub"></div>
+  <div class="stats" id="stats"></div>
+  <div class="banner" id="banner" hidden></div>
+</header>
+<div class="toolbar"><div class="wrap">
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <input id="q" type="search" placeholder="Suchen: Titel, Text, Endpunkt, Datei …" aria-label="Features durchsuchen">
+  <select id="fRole" aria-label="Rolle"></select>
+  <select id="fChannel" aria-label="Bedienweg"></select>
+  <select id="fEvidence" aria-label="Nachweisstatus"></select>
+  <select id="areaSelect" aria-label="Bereich"></select>
+  <button class="themebtn" id="theme" type="button">Hell/Dunkel</button>
+</div></div>
+<div class="wrap layout">
+  <nav class="areas" id="nav" aria-label="Bereiche"></nav>
+  <main id="main"></main>
+</div>
+<script type="application/json" id="catalog-data">__CATALOG_DATA__</script>
+<script>
+(()=>{
+const D=JSON.parse(document.getElementById('catalog-data').textContent);
+const $=s=>document.querySelector(s);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rich=x=>esc(x).replace(/`([^`]+)`/g,'<code>$1</code>');
+const chTitle=Object.fromEntries(D.channels.map(c=>[c.id,c.title]));
+const roleTitle=Object.fromEntries(D.roles.map(r=>[r.id,r.title]));
+const groupTitle={},areaTitle={};
+D.areas.forEach(a=>{areaTitle[a.id]=a.title;a.groups.forEach(g=>groupTitle[g.id]=g.title)});
+const EV={nachgewiesen:'nachgewiesen',teilweise:'teilweise',fehlt:'Nachweis fehlt'};
+const st={tab:'katalog',area:null,group:null,q:'',role:'',channel:'',evidence:''};
+try{const s=JSON.parse(localStorage.getItem('forge-catalog-ui')||'{}');if(s.tab)st.tab=s.tab}catch(e){}
+const save=()=>{try{localStorage.setItem('forge-catalog-ui',JSON.stringify({tab:st.tab}))}catch(e){}};
+
+$('#title').textContent=D.title;
+$('#sub').textContent=`Erzeugt ${new Date(D.generated).toLocaleString('de-DE')} · ${D.stats.areas} Bereiche · ${D.stats.criteria} Akzeptanzkriterien`;
+const S=D.stats,E=S.evidence,tot=S.features||1;
+const disc=Object.values(S.discovered).reduce((a,b)=>a+b,0),ass=Object.values(S.assigned).reduce((a,b)=>a+b,0);
+$('#stats').innerHTML=[
+ `<div class="stat"><b>${S.features}</b><span>Features im Katalog</span></div>`,
+ `<div class="stat"><b>${E.nachgewiesen} / ${S.features}</b><span>nachgewiesen · ${E.teilweise} teilweise · ${E.fehlt} ohne Nachweis</span><div class="bar"><i class="ok" style="width:${E.nachgewiesen/tot*100}%"></i><i class="part" style="width:${E.teilweise/tot*100}%"></i><i class="miss" style="width:${E.fehlt/tot*100}%"></i></div></div>`,
+ `<div class="stat"><b>${ass} / ${disc}</b><span>erkannte Bestandteile zugeordnet (${S.discovered.endpoints} Endpunkte, ${S.discovered.uiRoutes} Seiten, ${S.discovered.commands} Befehle, ${S.discovered.events} Ereignisse)</span></div>`,
+ `<div class="stat"><b>${S.areasDone} / ${S.areas}</b><span>Bereiche katalogisiert</span></div>`,
+ `<div class="stat"><b>${S.findings.Fehler||0}</b><span>Fehler · ${S.findings.Warnung||0} Warnungen · ${S.findings.Hinweis||0} Hinweise</span></div>`
+].join('');
+{const b=$('#banner');b.hidden=false;b.innerHTML=S.reportsRead
+  ?`Stand des letzten Testlaufs: ${S.reports.cases} Testfälle aus ${esc(S.reports.files.join(', '))}. Ein Kriterium gilt nur mit bestandenem Test als abgedeckt.`
+  :'Statischer Stand ohne Testberichte: Nachweise sind eingetragen, ihr Ergebnis wurde aber nicht geprüft.'}
+
+const opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
+$('#fRole').innerHTML=opt('','Alle Rollen')+D.roles.map(r=>opt(r.id,r.title)).join('');
+$('#fChannel').innerHTML=opt('','Alle Bedienwege')+D.channels.map(c=>opt(c.id,c.title)).join('');
+$('#fEvidence').innerHTML=opt('','Jeder Nachweisstatus')+Object.entries(EV).map(([k,v])=>opt(k,v)).join('');
+$('#areaSelect').innerHTML=opt('','Alle Bereiche')+D.areas.map(a=>opt(a.id,a.title)+a.groups.map(g=>opt(g.id,'  – '+g.title)).join('')).join('');
+
+const hay=f=>[f.id,f.title,f.summary,f.description,...(f.rules||[]),...f.usage.map(u=>u.text),...f.acceptance.map(a=>a.text),
+  ...(f.technical.components||[]),...f.technical.endpoints.map(e=>e.id),...(f.technical.uiRoutes||[]),...(f.technical.commands||[]),...(f.technical.notes||[])].join(' ').toLowerCase();
+D.features.forEach(f=>f._hay=hay(f));
+function visible(review){
+  const words=st.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return D.features.filter(f=>f.review===review
+    &&(!st.area||f.area===st.area)&&(!st.group||f.group===st.group)
+    &&(!st.role||f.roles.includes(st.role))&&(!st.channel||f.channels.includes(st.channel))
+    &&(!st.evidence||f.evidenceStatus===st.evidence)
+    &&words.every(w=>f._hay.includes(w)));
+}
+function tabs(){
+  const n={katalog:D.features.filter(f=>!f.review).length,pruef:D.features.filter(f=>f.review).length,befunde:D.findings.length,vergleich:0};
+  const L={katalog:'Katalog',pruef:'Prüfbestand',befunde:'Befunde',vergleich:'Vergleich'};
+  $('#tabs').innerHTML=Object.keys(L).map(k=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${st.tab===k}">${L[k]} <small>${n[k]}</small></button>`).join('');
+}
+function nav(){
+  const list=D.features.filter(f=>f.review===(st.tab==='pruef'));
+  const cnt=(k,v)=>list.filter(f=>f[k]===v).length;
+  let h=`<button data-area="" aria-current="${!st.area&&!st.group}"><span>Alle Bereiche</span><span class="n">${list.length}</span></button>`;
+  for(const a of D.areas){
+    h+=`<button data-area="${esc(a.id)}" aria-current="${st.area===a.id&&!st.group}"><span>${esc(a.title)} <span class="st">${esc(a.status)}</span></span><span class="n">${cnt('area',a.id)}</span></button>`;
+    if(st.area===a.id||(st.group&&st.group.startsWith(a.id+'.')))
+      for(const g of a.groups)h+=`<button class="g" data-group="${esc(g.id)}" aria-current="${st.group===g.id}"><span>${esc(g.title)}</span><span class="n">${cnt('group',g.id)}</span></button>`;
+  }
+  $('#nav').innerHTML=h;
+  $('#areaSelect').value=st.group||st.area||'';
+}
+function list(items,label){return items.length?`<ul>${items.map(label).join('')}</ul>`:''}
+function card(f){
+  const t=f.technical,ev=t.events||{};
+  const eps=t.endpoints.length?`<div class="sec"><h4>Endpunkte</h4><div class="tw"><table><thead><tr><th>Endpunkt</th><th>Rollen</th><th>Quelle</th></tr></thead><tbody>${t.endpoints.map(e=>`<tr><td><code>${esc(e.id)}</code></td><td>${esc((e.roles||[]).map(r=>roleTitle[r]||r).join(', '))}</td><td>${esc((e.sources||[]).join(', '))}</td></tr>`).join('')}</tbody></table></div></div>`:'';
+  const simple=(h,xs,fmt=x=>`<li><code>${esc(x)}</code></li>`)=>xs&&xs.length?`<div class="sec"><h4>${h}</h4><ul>${xs.map(fmt).join('')}</ul></div>`:'';
+  const RES={passed:['bestanden','lv-ok'],failed:['fehlgeschlagen','lv-Fehler'],skipped:['übersprungen','lv-Warnung'],'not-run':['nicht gelaufen','lv-Fehler'],unbekannt:['Test fehlt','lv-Fehler'],'nicht geprüft':['nicht geprüft','lv-Hinweis']};
+  const evid=f.evidence.length?`<div class="sec"><h4>Nachweise</h4><div class="tw"><table><thead><tr><th>Ergebnis</th><th>Test</th><th>Deckt ab</th></tr></thead><tbody>${f.evidence.map(e=>{const r=RES[e.result]||[e.result,'lv-Hinweis'];return `<tr><td><span class="lv ${r[1]}">${esc(r[0])}</span></td><td>${esc(e.test)}<div class="fid">${esc(e.kind)} · ${esc(e.file)}</div></td><td>${esc(e.covers.join(', '))}</td></tr>`}).join('')}</tbody></table></div></div>`:`<div class="sec"><h4>Nachweise</h4><p class="desc">Noch keine Nachweise eingetragen.</p></div>`;
+  const finds=f.findings.length?`<div class="sec"><h4>Befunde der Prüfung</h4>${f.findings.map(x=>`<div class="finding"><span class="lv lv-${esc(x.level)}">${esc(x.code)}</span><span>${esc(x.message)}</span></div>`).join('')}</div>`:'';
+  const status=f.review?`<span class="pill p-review">Prüfbestand · ${esc(f.state)}</span>`:`<span class="pill p-${f.evidenceStatus}">${esc(EV[f.evidenceStatus])}</span>`;
+  return `<article class="card s-${f.review?'review':f.evidenceStatus}" id="f-${esc(f.id)}">
+  <div class="chead"><h3>${esc(f.title)}</h3>${status}</div>
+  <div class="fid">${esc(f.id)} · ${esc(areaTitle[f.area])} › ${esc(groupTitle[f.group])}</div>
+  <p class="summary">${rich(f.summary)}</p>
+  ${f.description?f.description.trim().split(/\n\s*\n/).map(p=>`<p class="desc">${rich(p.replace(/\s*\n\s*/g,' '))}</p>`).join(''):''}
+  ${f.review?`<p class="desc"><b>Grund:</b> ${rich(f.reason)}</p>`:''}
+  <div class="chips">${f.channels.map(c=>`<span class="chip ch">${esc(chTitle[c]||c)}</span>`).join('')}${f.roles.map(r=>`<span class="chip">${esc(roleTitle[r]||r)}</span>`).join('')}</div>
+  <div class="sec usage"><h4>Bedienung</h4>${list(f.usage,u=>`<li><b>${esc(chTitle[u.channel]||u.channel)}:</b> ${rich(u.text)}</li>`)}</div>
+  ${f.rules&&f.rules.length?`<div class="sec"><h4>Regeln</h4>${list(f.rules,r=>`<li>${rich(r)}</li>`)}</div>`:''}
+  <div class="sec"><h4>Akzeptanzkriterien</h4><ul class="crit">${f.acceptance.map(a=>`<li><span class="kind ${esc(a.kind)}">${esc(a.kind)}${a.code?' '+esc(a.code):''}</span><span>${rich(a.text)} <span class="cov ${a.covered?'yes':''}">${a.covered?'✓ abgedeckt':'○ offen'}</span></span></li>`).join('')}</ul></div>
+  ${f.dependsOn&&f.dependsOn.length?`<div class="sec"><h4>Baut auf</h4><div class="chips">${f.dependsOn.map(d=>`<button class="dep" data-goto="${esc(d)}">${esc((D.features.find(x=>x.id===d)||{}).title||d)}</button>`).join('')}</div></div>`:''}
+  <details class="tech"><summary>Technische Details</summary><div class="techgrid">
+    ${simple('Komponenten',t.components)}${eps}${simple('Seiten der Oberfläche',t.uiRoutes)}${simple('Befehle',t.commands)}
+    ${simple('Ereignisse (sendet)',ev.emits)}${simple('Ereignisse (empfängt)',ev.consumes)}${simple('Hinweise',t.notes,x=>`<li>${rich(x)}</li>`)}
+    ${evid}${finds}<div class="fid">Quelle: ${esc(f.file)}</div>
+  </div></details>
+</article>`;
+}
+function findingsView(){
+  const words=st.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const xs=D.findings.filter(x=>words.every(w=>(x.code+' '+x.message+' '+(x.feature||'')).toLowerCase().includes(w)));
+  if(!xs.length)return '<div class="empty">Keine Befunde.</div>';
+  const groups={};xs.forEach(x=>(groups[x.level+' '+x.code]=groups[x.level+' '+x.code]||[]).push(x));
+  return Object.entries(groups).map(([k,v])=>`<section class="card"><div class="chead"><h3>${esc(v[0].code)}</h3><span class="lv lv-${esc(v[0].level)}">${esc(v[0].level)} · ${v.length}</span></div>
+   ${v.map(x=>`<div class="finding"><span class="fid">${x.feature?`<button class="dep" data-goto="${esc(x.feature)}">${esc(x.feature)}</button>`:''}</span><span>${esc(x.message)}</span></div>`).join('')}</section>`).join('');
+}
+function render(){
+  tabs();nav();save();
+  const m=$('#main');
+  document.querySelectorAll('.toolbar select:not(#areaSelect)').forEach(s=>s.disabled=st.tab==='befunde'||st.tab==='vergleich');
+  if(st.tab==='befunde'){m.innerHTML=findingsView();return}
+  if(st.tab==='vergleich'){m.innerHTML='<div class="empty">Kein Vergleichssystem konfiguriert. Vergleiche entstehen aus <code>catalog/comparisons/&lt;system&gt;.yaml</code>.</div>';return}
+  const items=visible(st.tab==='pruef');
+  if(!items.length){m.innerHTML=`<div class="empty">${st.tab==='pruef'&&!D.features.some(f=>f.review)?'Der Prüfbestand ist leer. Features ohne tragfähigen Nachweis werden in Schritt 2 hierher verschoben.':'Keine Features passen zu Suche und Filtern.'}</div>`;return}
+  let h=`<div class="count">${items.length} Feature${items.length===1?'':'s'}</div>`,last=null;
+  for(const f of items){
+    if(f.area!==last){const a=D.areas.find(x=>x.id===f.area);h+=`<div class="areahead"><h2>${esc(a.title)}</h2><p>${esc(a.summary)}</p></div>`;last=f.area}
+    h+=card(f);
+  }
+  m.innerHTML=h;
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab],[data-area],[data-group],[data-goto]');if(!t)return;
+  if(t.dataset.tab){st.tab=t.dataset.tab;st.area=st.group=null;render()}
+  else if(t.dataset.group!==undefined&&t.dataset.group){st.group=t.dataset.group;st.area=null;render()}
+  else if(t.dataset.area!==undefined){st.area=t.dataset.area||null;st.group=null;render()}
+  else if(t.dataset.goto){const f=D.features.find(x=>x.id===t.dataset.goto);if(!f)return;
+    Object.assign(st,{tab:f.review?'pruef':'katalog',area:null,group:null,q:'',role:'',channel:'',evidence:''});
+    ['#q','#fRole','#fChannel','#fEvidence'].forEach(s=>$(s).value='');render();
+    const el=document.getElementById('f-'+f.id);if(el){el.scrollIntoView({block:'start'});el.querySelector('details')?.setAttribute('open','')}}
+});
+$('#q').addEventListener('input',e=>{st.q=e.target.value;render()});
+$('#fRole').addEventListener('change',e=>{st.role=e.target.value;render()});
+$('#fChannel').addEventListener('change',e=>{st.channel=e.target.value;render()});
+$('#fEvidence').addEventListener('change',e=>{st.evidence=e.target.value;render()});
+$('#areaSelect').addEventListener('change',e=>{const v=e.target.value;if(D.areas.some(a=>a.id===v)){st.area=v;st.group=null}else{st.group=v||null;st.area=null}render()});
+$('#theme').addEventListener('click',()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'});
+if(location.hash.startsWith('#f-')){const id=decodeURIComponent(location.hash.slice(3));const f=D.features.find(x=>x.id===id);if(f)st.tab=f.review?'pruef':'katalog'}
+const setTb=()=>document.documentElement.style.setProperty('--tb',$('.toolbar').offsetHeight+'px');
+addEventListener('resize',setTb);
+render();setTb();
+if(location.hash.startsWith('#f-'))document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>__CATALOG_TITLE__ · Capability Map</title>
+<style>
+/* Layout: one horizontal band per layer (label left, area blocks right), tiles per feature inside each area; bands stack on phones. */
+:root{
+  --bg:#f4f5f6; --surface:#ffffff; --sunken:#eceef0; --fg:#1d2226; --muted:#5d666e; --line:#d9dde1;
+  --accent:#0d6b63; --accent-soft:#dcefed; --accent-fg:#ffffff;
+  --ok:#1d7a46; --ok-bg:#e1f2e8; --part:#9a6200; --part-bg:#fbeed6; --miss:#b3261e; --miss-bg:#f9e3e1; --note:#3b5f8f; --note-bg:#e3ebf6;
+  --band-a:#ffffff; --band-b:#f8f9fa;
+  --f-ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121518; --surface:#1a1e22; --sunken:#22272c; --fg:#e4e8eb; --muted:#99a3ab; --line:#2e353b;
+  --accent:#4fc1b4; --accent-soft:#16332f; --accent-fg:#0b1513;
+  --ok:#6fd29a; --ok-bg:#163020; --part:#f0b65a; --part-bg:#3a2b12; --miss:#f08a82; --miss-bg:#3a1b19; --note:#8fb3e6; --note-bg:#1a2738;
+  --band-a:#171b1f; --band-b:#14181b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121518; --surface:#1a1e22; --sunken:#22272c; --fg:#e4e8eb; --muted:#99a3ab; --line:#2e353b;
+  --accent:#4fc1b4; --accent-soft:#16332f; --accent-fg:#0b1513;
+  --ok:#6fd29a; --ok-bg:#163020; --part:#f0b65a; --part-bg:#3a2b12; --miss:#f08a82; --miss-bg:#3a1b19; --note:#8fb3e6; --note-bg:#1a2738;
+  --band-a:#171b1f; --band-b:#14181b; color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--f-ui)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{padding-block:28px 14px;display:flex;flex-direction:column;gap:12px}
+.eyebrow{font:600 .72rem/1 var(--f-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0;font-size:clamp(1.6rem,3.5vw,2.2rem);line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--muted);font-size:.9rem;display:flex;flex-wrap:wrap;gap:4px 14px}
+.sub a{color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-block:10px 16px;border-bottom:1px solid var(--line)}
+#q{flex:1 1 240px;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 10px}
+select,.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 9px;max-width:100%}
+.btn{cursor:pointer;font-size:.86rem}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.lg-ok{background:var(--ok)} .lg-part{background:var(--part)} .lg-miss{background:var(--miss)}
+.match{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.map{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-block:16px 56px}
+.band{display:grid;grid-template-columns:200px minmax(0,1fr);border-top:1px solid var(--line)}
+.band:first-child{border-top:0}
+.band:nth-child(odd){background:var(--band-a)} .band:nth-child(even){background:var(--band-b)}
+.label{padding:16px 16px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.label h2{margin:0;font-size:1rem;line-height:1.25}
+.label p{margin:0;font-size:.8rem;color:var(--muted)}
+.label .n{font:500 .72rem/1.4 var(--f-mono);color:var(--muted);margin-top:4px}
+.areas{display:flex;flex-wrap:wrap;gap:12px;padding:14px;min-width:0}
+.area{flex:var(--w,1) 1 250px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ahead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ahead h3{margin:0;font-size:.95rem;line-height:1.25;text-wrap:balance}
+.st{font:600 .62rem/1.6 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:0 6px;border-radius:4px;background:var(--sunken);color:var(--muted);white-space:nowrap}
+.st.done{background:var(--ok-bg);color:var(--ok)}
+.prog{display:flex;height:5px;border-radius:3px;overflow:hidden;background:var(--sunken)}
+.prog i{display:block;height:100%}
+.prog .ok{background:var(--ok)} .prog .part{background:var(--part)} .prog .miss{background:var(--miss)}
+.group{display:flex;flex-direction:column;gap:6px}
+.group h4{margin:0;font:600 .68rem/1.3 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tiles{display:flex;flex-wrap:wrap;gap:6px}
+.tile{display:flex;flex-direction:column;gap:3px;text-decoration:none;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--stripe);border-radius:6px;padding:6px 8px;font-size:.82rem;line-height:1.3;flex:1 1 150px;min-width:0;max-width:100%}
+.tile:hover{border-color:var(--accent);border-left-color:var(--stripe)}
+.tile.s-nachgewiesen{--stripe:var(--ok)} .tile.s-teilweise{--stripe:var(--part)} .tile.s-fehlt{--stripe:var(--miss)} .tile.s-review{--stripe:var(--note)}
+.tile .t{font-weight:600;hyphens:auto;overflow-wrap:break-word}
+.tile .ch{display:flex;flex-wrap:wrap;gap:3px}
+.tile .ch span{font:600 .6rem/1.5 var(--f-mono);padding:0 4px;border-radius:3px;background:var(--sunken);color:var(--muted)}
+.tile.dim{opacity:.22}
+.tile.hit .ch span.on{background:var(--accent-soft);color:var(--accent)}
+.area.dim{opacity:.5}
+@media (prefers-reduced-motion:no-preference){.tile,.area{transition:opacity .15s,border-color .15s}}
+@media (max-width:760px){.band{grid-template-columns:minmax(0,1fr)}.label{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px}.areas{padding:10px}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <span class="eyebrow">Capability Map</span>
+  <h1 id="title"></h1>
+  <div class="sub" id="sub"></div>
+</header>
+<div class="wrap">
+  <div class="controls">
+    <input id="q" type="search" placeholder="Fähigkeit suchen …" aria-label="Fähigkeiten suchen">
+    <select id="hl" aria-label="Hervorheben"></select>
+    <div class="legend" id="legend"></div>
+    <span class="match" id="match"></span>
+    <button class="btn" id="theme" type="button">Hell/Dunkel</button>
+  </div>
+  <div class="map" id="map"></div>
+</div>
+<script type="application/json" id="catalog-data">__CATALOG_DATA__</script>
+<script>
+(()=>{
+const D=JSON.parse(document.getElementById('catalog-data').textContent);
+const $=s=>document.querySelector(s);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SHORT={web:'WEB',api:'API',nodered:'NODE-RED',cli:'CLI',apple:'APPLE',entwicklung:'DEV'};
+const EV={nachgewiesen:'nachgewiesen',teilweise:'teilweise',fehlt:'Nachweis fehlt',review:'Prüfbestand'};
+const chTitle=Object.fromEntries(D.channels.map(c=>[c.id,c.title]));
+const S=D.stats;
+$('#title').textContent=D.title;
+$('#sub').innerHTML=`<span>${S.features} Fähigkeiten in ${S.areas} Bereichen</span><span>${S.evidence.nachgewiesen} nachgewiesen · ${S.evidence.teilweise} teilweise · ${S.evidence.fehlt} ohne Nachweis</span><span>Erzeugt ${esc(new Date(D.generated).toLocaleString('de-DE'))}</span><a href="feature-katalog.html">Zum Feature-Katalog</a>`;
+$('#legend').innerHTML=`<span><i class="lg-ok"></i>nachgewiesen</span><span><i class="lg-part"></i>teilweise</span><span><i class="lg-miss"></i>ohne Nachweis</span>`;
+const opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
+$('#hl').innerHTML=opt('','Alles zeigen')+'<optgroup label="Bedienweg">'+D.channels.map(c=>opt('ch:'+c.id,c.title)).join('')+'</optgroup><optgroup label="Rolle">'+D.roles.map(r=>opt('ro:'+r.id,r.title)).join('')+'</optgroup><optgroup label="Nachweis">'+['nachgewiesen','teilweise','fehlt'].map(s=>opt('ev:'+s,EV[s])).join('')+'</optgroup>';
+
+const layers=(D.layers&&D.layers.length)?D.layers:[{id:'_',title:'Bereiche',summary:''}];
+const feats=D.features;
+function tile(f){
+  const s=f.review?'review':f.evidenceStatus;
+  return `<a class="tile s-${s}" href="feature-katalog.html#f-${encodeURIComponent(f.id)}" data-id="${esc(f.id)}" title="${esc(f.summary)}&#10;${esc(EV[s])}">
+    <span class="t">${esc(f.title)}</span><span class="ch">${f.channels.map(c=>`<span data-ch="${esc(c)}" title="${esc(chTitle[c]||c)}">${esc(SHORT[c]||c)}</span>`).join('')}</span></a>`;
+}
+function areaBlock(a){
+  const fs=feats.filter(f=>f.area===a.id);
+  const n=fs.length||1,c=k=>fs.filter(f=>!f.review&&f.evidenceStatus===k).length;
+  const groups=a.groups.map(g=>{const gs=fs.filter(f=>f.group===g.id);return gs.length?`<div class="group"><h4>${esc(g.title)}</h4><div class="tiles">${gs.map(tile).join('')}</div></div>`:''}).join('');
+  return `<section class="area" data-area="${esc(a.id)}" style="--w:${Math.max(1,fs.length)}">
+    <div class="ahead"><h3>${esc(a.title)}</h3><span class="st ${a.status==='katalogisiert'?'done':''}">${esc(a.status)} · ${fs.length}</span></div>
+    <div class="prog" title="${c('nachgewiesen')} nachgewiesen, ${c('teilweise')} teilweise, ${c('fehlt')} ohne Nachweis"><i class="ok" style="width:${c('nachgewiesen')/n*100}%"></i><i class="part" style="width:${c('teilweise')/n*100}%"></i><i class="miss" style="width:${c('fehlt')/n*100}%"></i></div>
+    ${groups}</section>`;
+}
+$('#map').innerHTML=layers.map(l=>{
+  const as=D.areas.filter(a=>(a.layer||'_')===l.id);
+  if(!as.length)return '';
+  const count=feats.filter(f=>as.some(a=>a.id===f.area)).length;
+  return `<div class="band"><div class="label"><h2>${esc(l.title)}</h2>${l.summary?`<p>${esc(l.summary)}</p>`:''}<span class="n">${as.length} Bereich${as.length===1?'':'e'} · ${count} Fähigkeiten</span></div><div class="areas">${as.map(areaBlock).join('')}</div></div>`;
+}).join('');
+
+const byId=Object.fromEntries(feats.map(f=>[f.id,f]));
+const hay=f=>[f.id,f.title,f.summary,f.description,...f.usage.map(u=>u.text),...(f.technical.endpoints||[]).map(e=>e.id)].join(' ').toLowerCase();
+feats.forEach(f=>f._hay=hay(f));
+function apply(){
+  const words=$('#q').value.toLowerCase().split(/\s+/).filter(Boolean),hl=$('#hl').value;
+  const [k,v]=hl?hl.split(':'):[null,null];
+  let hits=0;
+  document.querySelectorAll('.tile').forEach(t=>{
+    const f=byId[t.dataset.id];
+    const ok=words.every(w=>f._hay.includes(w))&&(!k||(k==='ch'&&f.channels.includes(v))||(k==='ro'&&f.roles.includes(v))||(k==='ev'&&!f.review&&f.evidenceStatus===v));
+    t.classList.toggle('dim',!ok);t.classList.toggle('hit',ok&&k==='ch');hits+=ok;
+    t.querySelectorAll('[data-ch]').forEach(s=>s.classList.toggle('on',k==='ch'&&s.dataset.ch===v));
+  });
+  document.querySelectorAll('.area').forEach(a=>a.classList.toggle('dim',!a.querySelector('.tile:not(.dim)')));
+  $('#match').textContent=(words.length||k)?`${hits} von ${feats.length} Fähigkeiten`:'';
+}
+$('#q').addEventListener('input',apply);
+$('#hl').addEventListener('change',apply);
+$('#theme').addEventListener('click',()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark'});
+apply();
+})();
+</script>
+</body>
+</html>

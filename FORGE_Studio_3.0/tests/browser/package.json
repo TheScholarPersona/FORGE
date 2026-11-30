@@ -1,0 +1,8 @@
+{
+  "name": "forge-browser-tests",
+  "private": true,
+  "description": "Browser-Tests für den Feature-Katalog (nur Entwicklung, nicht Teil der Anwendung)",
+  "devDependencies": {
+    "playwright": "1.55.1"
+  }
+}

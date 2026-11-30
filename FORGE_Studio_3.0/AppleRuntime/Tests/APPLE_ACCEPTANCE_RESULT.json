@@ -1,0 +1,66 @@
+{
+  "status": "PARTIAL ACCEPTANCE; CHUNK STORAGE AND FILE EXPORT PASS, DEVICE RUNTIME PENDING",
+  "platform": {
+    "macOS": "27.2.1",
+    "xcode": "Xcode 27.2 / 27B52"
+  },
+  "builds": {
+    "macOS": "PASS compile-only, signing disabled",
+    "iOS_Simulator": "PASS compile-only, signing disabled"
+  },
+  "native_suites": {
+    "passed": 5,
+    "total": 5,
+    "webkit_simulated": true,
+    "http_simulated_in_ui_suite": true,
+    "actual_process_kill_recovery": "PASS",
+    "legacy_inline_migration": "PASS",
+    "corruption_and_partial_publication": "PASS",
+    "aggregate_batch_limit_and_cleanup_rollback": "PASS",
+    "large_file_export_and_recovery": "PASS actual Swift files; simulated WK transport",
+    "export_abort_and_process_kill_cleanup": "PASS"
+  },
+  "storage_limits": {
+    "batch": 268435456,
+    "inline": 33554432,
+    "logical": 100663296,
+    "chunk": 1048576
+  },
+  "capacity": {
+    "large_local_encrypted": "PASS storage-only",
+    "large_server_encrypted": "PASS storage-only",
+    "large_server_outbox": "PASS storage-only; WebKit/device acceptance pending"
+  },
+  "native_export_limit_bytes": 268435456,
+  "not_run": [
+    "actual app/WKWebView runtime with large values",
+    "signed Keychain and biometrics",
+    "physical iPhone/iPad",
+    "distribution signing",
+    "native save/share dialogs and signed sandbox file access"
+  ],
+  "sources_sha256": {
+    "AppleRuntime/Sources/FORGEApp.swift": "637685403e49f9a0688ca3d4ec91173f75af80fa0151e04abd45f8919b0d5caa",
+    "AppleRuntime/Sources/NativeStore.swift": "da51a81c8ac6264eb2c3f519dbb56356178f1b23dfe27876b0a5ec288d9f00c3",
+    "AppleRuntime/Sources/WebHost.swift": "cc81d75333718e2d89adc470b3b895ac02ec7a510fcd66802fa7e9bedc4c974a",
+    "AppleRuntime/Resources/FORGE.html": "538d354c1aeea11b88fb2b9af1ae88c5855f9871cf39e2a2849883d4838e8ba7",
+    "AppleRuntime/Tests/NativeStoreTests.swift": "4e69ff4e8a697c9bc691bcdc93767fe5ff03463dc43ed51507dbe050ae7d686e",
+    "AppleRuntime/Tests/test_native_capacity.js": "7a0301301e3941d98a54435bf9b5d4e7e197f01c9be54022d77715245b702cab",
+    "AppleRuntime/Sources/NativeExport.swift": "7c1f8cb70fd0de8766b084eb475dee73ecf9d43935f62fdc24383f7227d7ad05",
+    "AppleRuntime/Tests/NativeExportTests.swift": "df83f2524dd2da21a86b4ebd15307513f8be390280edddf513b1ac7a508f848d",
+    "AppleRuntime/Tests/test_native_export.js": "75ef79d1e9e6696d06e071479774ee7833ee626d5219793ea36d13a49168a43d",
+    "AppleRuntime/Tests/run_native_tests.py": "465b6df360e6ddb89cf1bc3cea6bcdb06490820cca7a34b1986b86c3d0fa1bc2",
+    "native-bridge.js": "d34fd73d3864c7fd2371e944e548d9873a5656951ec87be5c8935f46cb75cc2b",
+    "AppleRuntime/FORGE.xcodeproj/project.pbxproj": "dba5a1bf765e3de2212f4ef63c80702ec3cca95698c32646aa639544b9468ac6"
+  },
+  "file_export": {
+    "status": "PASS",
+    "transport": "simulated WK handler; actual Swift file engine",
+    "bytes": 79027993,
+    "sha256": "876f70cddfe7751bcbb98dec19d297aa3723037f61d9630e98422ff229a543df",
+    "parts": 76,
+    "max_decoded_part_bytes": 1048576,
+    "max_request_json_bytes": 1398271,
+    "native_save_share_dialogs": "NOT RUN"
+  }
+}

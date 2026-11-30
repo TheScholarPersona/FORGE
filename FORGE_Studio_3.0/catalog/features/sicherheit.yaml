@@ -1,0 +1,312 @@
+area: sicherheit
+features:
+  - id: sicherheit.anmeldung
+    title: Anmeldung und Schutz vor fremden Seiten
+    group: sicherheit.zugang
+    summary: Verlangt die Server-Anmeldung und lehnt Anfragen fremder Seiten und unvollständige Schreibanfragen ab.
+    description: |
+      Benutzer ist „forge“, das Passwort liegt in `FORGE_Passwort.txt` und wird beim ersten Start
+      zufällig erzeugt. Jede Anfrage wird auf Host, Origin und Sec-Fetch-Site geprüft; Schreibanfragen
+      brauchen zusätzlich den Header `X-Forge-Write: 1`. Der gehärtete Server verlangt die Anmeldung immer.
+    usage:
+      - channel: web
+        text: Browser-Anmeldedialog beim Öffnen von http://127.0.0.1:8765.
+      - channel: api
+        text: "HTTP Basic Auth; bei POST zusätzlich `X-Forge-Write: 1`."
+    rules:
+      - Ohne gültige Anmeldung wird abgelehnt (`401`).
+      - Fremder Host, fremder Origin oder Cross-Site-Anfrage wird abgelehnt (`403`).
+      - Doppelte oder mehrdeutige Header werden abgelehnt (`400`).
+      - Passwort und Tokens werden zeitkonstant verglichen und nicht protokolliert.
+    dependsOn: []
+    technical:
+      components: [FORGE_Server.py, FORGE_Hardened.py]
+      notes: ["Prüfung in `Handler.safe()`; Header-Prüfung in `Gateway.parse_request()`."]
+    acceptance:
+      - id: angemeldet
+        kind: effekt
+        text: Mit gültiger Anmeldung liefert der Server den Workspace.
+      - id: ohne-anmeldung
+        kind: regel
+        text: Ohne Anmeldung liefert der Server keine Daten.
+        code: "401"
+      - id: fremde-seite
+        kind: regel
+        text: Eine Schreibanfrage mit fremdem Origin oder ohne Schreib-Header wird abgelehnt.
+        code: "403"
+      - id: doppelte-header
+        kind: regel
+        text: Eine Anfrage mit zwei Host-Headern wird vom gehärteten Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LoginTest::test_login_returns_workspace"
+        covers: [angemeldet]
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LoginTest::test_without_login_rejected_401"
+        covers: [ohne-anmeldung]
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LoginTest::test_foreign_origin_or_missing_write_header_rejected_403"
+        covers: [fremde-seite]
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LoginTest::test_duplicate_host_header_rejected_400"
+        covers: [doppelte-header]
+
+  - id: sicherheit.lan-https
+    title: HTTPS im privaten LAN
+    group: sicherheit.zugang
+    summary: Stellt FORGE für iPhone und iPad im eigenen WLAN über HTTPS mit eigener Zertifizierungsstelle bereit.
+    description: |
+      Der Server erzeugt eine persönliche CA und bei jedem Start ein neues Serverzertifikat für die
+      angegebene IP. Nur das öffentliche CA-Zertifikat wird auf die Geräte übertragen. Anmeldung ist Pflicht.
+    usage:
+      - channel: cli
+        text: "`python3 FORGE_Hardened.py --lan 192.168.178.25` (eigene private IP)."
+    rules:
+      - Nur private IPv4-Adressen (10/8, 172.16/12, 192.168/16) werden akzeptiert.
+      - Der Server bindet nur an diese eine Adresse, nie an alle Schnittstellen.
+      - Mindestens TLS 1.2.
+    dependsOn: [sicherheit.anmeldung]
+    technical:
+      components: [FORGE_Server.py]
+      commands: ["server:--lan"]
+      notes: ["Ordner `TLS/` mit `FORGE_CA.crt`, `FORGE_CA.key`, `server.crt`, `server.key` (Rechte 0600)."]
+    acceptance:
+      - id: https-aktiv
+        kind: effekt
+        text: Mit `--lan` antwortet der Server unter https://<IP>:8765 mit einem von der FORGE-CA signierten Zertifikat.
+      - id: oeffentliche-ip
+        kind: regel
+        text: Der Start mit einer öffentlichen IP wird mit Fehlermeldung abgebrochen.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LanTest::test_https_with_forge_ca_on_private_ip"
+        covers: [https-aktiv]
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "LanTest::test_public_ip_aborts_start"
+        covers: [oeffentliche-ip]
+
+  - id: sicherheit.workspace-tresor
+    title: Lokaler Workspace-Tresor
+    group: sicherheit.tresor
+    summary: Verschlüsselt den lokalen Workspace im Browser mit einem eigenen Passwort.
+    description: |
+      Bei der Aktivierung werden alle Primärdaten in einer Transaktion mit AES-256-GCM verschlüsselt.
+      Der Tresor gilt je Gerät und Browser-Kontext; Passwörter werden nicht synchronisiert. Ein lokales
+      Audit-Protokoll hält Tresor-Ereignisse fest.
+    usage:
+      - channel: web
+        text: "„Daten & Einstellungen“ → Security Center → „Lokalen Tresor aktivieren“; „Lokales Audit-Protokoll“."
+    rules:
+      - Passwort 12 bis 1.024 Zeichen.
+      - Ein falsches Passwort oder beschädigter Chiffretext führt nie zu einem stillen Zurücksetzen.
+      - Die Server-Datenbank bleibt davon unverschlüsselt.
+    dependsOn: [synchronisation.primaerspeicher]
+    technical:
+      components: [security-vault.js, security-center.js]
+      uiRoutes: [settings]
+    acceptance:
+      - id: verschluesselt
+        kind: effekt
+        text: Nach der Aktivierung enthält der IndexedDB-Eintrag keinen Klartext des Workspace; nach Entsperren sind die Daten sichtbar.
+      - id: falsches-passwort
+        kind: regel
+        text: Mit falschem Passwort bleibt der Workspace gesperrt und die gespeicherten Daten unverändert.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Nach Aktivierung enthält der Speicher keinen Klartext; entsperrt sind die Daten lesbar"
+        covers: [verschluesselt]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Mit falschem Passwort bleibt der Workspace gesperrt und die Daten unverändert"
+        covers: [falsches-passwort]
+
+  - id: sicherheit.verschluesseltes-backup
+    title: Verschlüsseltes Workspace-Backup
+    group: sicherheit.tresor
+    summary: Exportiert den Workspace als passwortgeschützte .forgeenc-Datei und stellt ihn nach Vorschau wieder her.
+    description: |
+      Verschlüsselung mit AES-256-GCM und PBKDF2-SHA256 (600.000 Iterationen, zufälliges Salt und IV).
+      Das Backup-Passwort ist unabhängig vom Tresor-Passwort.
+    usage:
+      - channel: web
+        text: "Security Center oder Knowledge Center → „Backup erstellen“ / „Backup öffnen“."
+    rules:
+      - Passwort mindestens 12 Zeichen, Klartext höchstens 30 MiB.
+      - Falsches Passwort oder veränderte Datei wird abgelehnt.
+    dependsOn: []
+    technical:
+      components: [backup-crypto.js, security-center.js, knowledge-center.js]
+      uiRoutes: [settings, knowledge]
+    acceptance:
+      - id: rundlauf
+        kind: effekt
+        text: Ein verschlüsseltes Backup ergibt nach dem Öffnen mit dem richtigen Passwort denselben Workspace.
+      - id: manipuliert
+        kind: regel
+        text: Ein Backup mit verändertem Chiffretext oder falschem Passwort wird abgelehnt.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Verschlüsseltes Backup ergibt mit richtigem Passwort denselben Workspace"
+        covers: [rundlauf]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Backup mit verändertem Chiffretext oder falschem Passwort wird abgelehnt"
+        covers: [manipuliert]
+
+  - id: sicherheit.serverstatus-audit
+    title: Serverstatus und Audit
+    group: sicherheit.kontrolle
+    summary: Zeigt Transport, Anmeldung, Datenbankverschlüsselung und die letzten 200 Audit-Einträge.
+    description: |
+      Das Audit hält Workspace-Commits, Dokument-Speicherungen und Rechteänderungen mit Zeit, Akteur
+      und Revision fest, ohne Nutzdaten. Es behält höchstens 10.000 Einträge.
+    usage:
+      - channel: web
+        text: "Security Center → „Serverstatus und Audit abrufen“."
+      - channel: api
+        text: "`GET /api/security/status`."
+    rules:
+      - Das Audit enthält keine Feldwerte, Passwörter oder Tokens.
+    dependsOn: [sicherheit.anmeldung]
+    technical:
+      components: [FORGE_Server.py, FORGE_NodeRED.py, FORGE_Hardened.py, security-center.js]
+      endpoints: ["GET /api/security/status"]
+      uiRoutes: [settings]
+      notes: ["Tabelle `forge_audit`."]
+    acceptance:
+      - id: commit-protokolliert
+        kind: effekt
+        text: Nach einem Speichern erscheint ein Eintrag workspace.committed mit der neuen Revision.
+      - id: ohne-werte
+        kind: regel
+        text: Kein Audit-Eintrag enthält einen gespeicherten Feldwert.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "AuditTest::test_commit_logged_in_audit"
+        covers: [commit-protokolliert]
+      - kind: integration
+        file: tests/integration/test_security.py
+        test: "AuditTest::test_audit_contains_no_field_values"
+        covers: [ohne-werte]
+
+  - id: sicherheit.nodered-freigaben
+    title: Node-RED-Freigaben bearbeiten
+    group: sicherheit.kontrolle
+    summary: Legt je Tabelle fest, ob Node-RED lesen oder schreiben darf.
+    description: |
+      Standardmäßig ist keine Tabelle freigegeben. Die Änderung ersetzt die Freigaben in
+      `nodered-config.json` atomar und wird im Audit vermerkt.
+    usage:
+      - channel: web
+        text: "Security Center → „Node-RED Freigaben bearbeiten“ → „Freigaben speichern“."
+      - channel: api
+        text: "`POST /api/security/permissions` mit `revision` und `tables`."
+    rules:
+      - Hat sich die Konfiguration inzwischen geändert, wird abgelehnt (`409`).
+      - Schreibrechte für Leadership-Register oder unbekannte Tabellen werden abgelehnt (`400`).
+    dependsOn: [sicherheit.anmeldung]
+    technical:
+      components: [FORGE_NodeRED.py, security-center.js]
+      endpoints: ["POST /api/security/permissions"]
+      uiRoutes: [settings]
+    acceptance:
+      - id: freigabe-wirkt
+        kind: effekt
+        text: Nach Freigabe „Lesen“ für eine Tabelle liefert der Node-RED-Katalog diese Tabelle.
+      - id: veraltete-revision
+        kind: regel
+        text: Ein Speichern mit veralteter Konfigurationsrevision wird abgelehnt.
+        code: "409"
+      - id: leadership-schreiben
+        kind: regel
+        text: Schreibrecht für ein Leadership-Register wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "PermissionsTest::test_granted_read_table_appears_in_catalog"
+        covers: [freigabe-wirkt]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "PermissionsTest::test_stale_config_revision_rejected_409"
+        covers: [veraltete-revision]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "PermissionsTest::test_write_on_leadership_rejected_400"
+        covers: [leadership-schreiben]
+
+  - id: sicherheit.sperren-passwort
+    title: Workspace sperren und Passwort ändern
+    group: sicherheit.tresor
+    summary: Sperrt das Fenster und verschlüsselt alle Tresorzeilen mit neuem Passwort neu.
+    description: |
+      Die Sperre verwirft den Schlüssel in diesem Fenster, sobald offene Schreibvorgänge abgeschlossen
+      sind. Sie ist kein Server-Logout. Der Passwortwechsel schlüsselt alle Zeilen in einer Transaktion um.
+    usage:
+      - channel: web
+        text: "„Sperren“ in der Kopfleiste; Security Center → „Passwort ändern“."
+    rules:
+      - Der Passwortwechsel verlangt das alte Passwort.
+    dependsOn: [sicherheit.workspace-tresor]
+    technical:
+      components: [security-vault.js, security-center.js]
+      uiRoutes: [settings]
+    acceptance:
+      - id: gesperrt
+        kind: effekt
+        text: Nach „Sperren“ zeigt das Fenster den Sperrbildschirm und keine Daten.
+      - id: neues-passwort
+        kind: effekt
+        text: Nach dem Wechsel öffnet nur noch das neue Passwort den Tresor.
+      - id: altes-passwort-noetig
+        kind: regel
+        text: Mit falschem alten Passwort wird der Wechsel abgelehnt.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Nach dem Passwortwechsel öffnet nur noch das neue Passwort den Tresor"
+        covers: [neues-passwort]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Passwortwechsel mit falschem alten Passwort wird abgelehnt"
+        covers: [altes-passwort-noetig]
+      - kind: e2e
+        file: tests/browser/security.test.js
+        test: "Nach Sperren zeigt das Fenster den Sperrbildschirm und keine Daten"
+        covers: [gesperrt]
+
+  - id: sicherheit.klartext-bereinigen
+    title: Alte Klartextkopien bereinigen
+    group: sicherheit.tresor
+    summary: Entfernt nach Aktivierung des Tresors alte unverschlüsselte lokale Kopien und Sicherungspunkte.
+    description: |
+      Alte LocalStorage-Werte und Klartext-Sicherungspunkte bleiben bewusst erhalten, bis sie hier
+      entfernt werden.
+    usage:
+      - channel: web
+        text: "Security Center → „Alte lokale Klartextkopien bereinigen“."
+    rules:
+      - Erst nach aktivem Tresor verfügbar.
+    dependsOn: [sicherheit.workspace-tresor]
+    technical:
+      components: [security-center.js, security-vault.js]
+      uiRoutes: [settings]
+    acceptance:
+      - id: entfernt
+        kind: effekt
+        text: Nach der Bereinigung enthält LocalStorage keinen Klartext-Workspace mehr.
+    evidence:
+      - kind: e2e
+        file: tests/browser/security.test.js
+        test: "Nach der Bereinigung enthält LocalStorage keinen Klartext-Workspace mehr"
+        covers: [entfernt]

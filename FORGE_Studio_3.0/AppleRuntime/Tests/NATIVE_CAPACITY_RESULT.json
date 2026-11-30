@@ -1,0 +1,41 @@
+{
+  "status": "PASS",
+  "records": 25000,
+  "notes": 1000,
+  "limits": {
+    "batch": 268435456,
+    "inline": 33554432,
+    "logical": 100663296,
+    "chunk": 1048576
+  },
+  "bytes": {
+    "local_workspace": 13647258,
+    "local_ciphertext": 19756665,
+    "server_envelope": 27294546,
+    "server_ciphertext": 39513281,
+    "server_outbox": 54589524,
+    "server_outbox_ciphertext": 79027117,
+    "recovery_bundle": 79028337
+  },
+  "checks": [
+    "large local workspace encrypted in actual native SQLite and reopened across process restart",
+    "legacy-size inline server envelope atomically promoted to encrypted chunked storage",
+    "large encrypted outbox and exact pending change ID survive atomic rekey and native process restart",
+    "stale chunk CAS and old password rejected; persisted patch reconstructs local draft",
+    "consistent ciphertext-only bundle independently recovers the complete pending envelope and local workspace",
+    "all physical chunks bounded to 1 MiB, no obsolete generations, SQLite integrity and foreign keys OK"
+  ],
+  "physical_storage": {
+    "parts": 76,
+    "largest_part": 1048576,
+    "generations": 1,
+    "heads": 1,
+    "integrity": "ok",
+    "foreign_keys": []
+  },
+  "capacity_readiness": {
+    "large_local_encrypted": "PASS storage-only",
+    "large_server_encrypted": "PASS storage-only",
+    "large_server_outbox": "PASS storage-only; WebKit/device acceptance pending"
+  }
+}

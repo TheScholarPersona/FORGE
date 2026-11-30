@@ -1,0 +1,5 @@
+# Feature-Katalog: Ansicht und JSON werden erzeugt (python3 -m feature_catalog build)
+catalog/dist/
+__pycache__/
+reports/
+node_modules/

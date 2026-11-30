@@ -1,0 +1,206 @@
+
+=== test_merge.js ===
+PASS: independent records/cells, simultaneous edits, explicit resolution, delete/edit, concurrent inserts, schema conflict, rollback
+
+=== test_formula.js ===
+PASS arithmetic, IF lazy branch, date, lookup, scoped/global aggregation, NULL
+PASS recompute on new state
+PASS invalid syntax, injection rejection, missing references, direct and relational cycles, no stored derived values
+PASS deterministic errors
+
+=== test_factory.js ===
+PASS manual/due, create/update, idempotent creation, typed values, invalid operations, protected tables, limit, conflicting actions
+
+=== test_server.py ===
+PASS server formula validation rejects cycles, missing refs and invalid grammar
+PASS: read, write, revision conflict, data preservation, CSRF, host/origin rejection, SQLite export, backup
+LAN IP 172.26.39.246
+PASS: HTTPS trust chain, IP SAN, unauthorized rejected, authorized SQLite read
+
+=== test_client.py ===
+PASS simulated two-client persistence, reopen, merge
+PASS simulated conflict UI and resolution
+
+=== test_leadership.py ===
+PASS original cockpit, create, reopen, linked task, 20 registers
+PASS Project OS JSON restore preserves other FORGE apps
+PASS independent module merge and same-field conflict
+PASS relational SQLite round-trip and integrity
+PASS mobile navigation in Chromium; no uncaught JS errors
+
+=== test_graph.py ===
+PASS protected leadership graph, 20 tables, fit and inspector
+PASS search and dragging
+PASS new relation and SQLite round-trip
+PASS mobile graph, no uncaught JS errors
+
+=== test_views.py ===
+PASS Kanban move, named saved view
+PASS search, edit, shared dataset, gallery
+PASS calendar, timeline, graph including cross-table relations
+PASS saved columns, persistence, SQLite round trip
+PASS view configuration merges, conflicts and migration from 0.6
+PASS protected Leadership views
+PASS native Kanban drag-and-drop
+PASS mobile rendering, no uncaught JS errors
+
+=== test_formula_ui.py ===
+PASS formula builder, live form preview, table recompute, no stored values
+PASS calculated cells in universal views
+PASS SQLite round trip and local reload
+PASS sync merge and recalculation
+PASS cycle rejected without overwriting definition
+PASS visual lookup and relational COUNT pickers
+PASS computed date in calendar
+PASS mobile formula editor; no uncaught errors
+
+=== test_dashboard_ui.py ===
+Sample widgets ['3\nCOUNT · Projekte\n3 Datensätze', '3.250,00\xa0€\nSUM · Budget\n3 Datensätze', '3\nCOUNT · Projekte\n3 Datensätze', '1\n0\nAbgeschlosse\nGeplant\nIn Arbeit\n\n3 Datensätze · 3 Gruppen\n\nDiagrammwerte anzeigen', '3\nSumme\nIn Arbeit\n33.3 %\nGeplant\n33.3 %\nAbgeschlossen\n33.3 %\n\n3 Datensätze · 3 Gruppen\n\nDiagrammwerte anzeigen', '2.400\n0\n20.11.2026\n15.02.2027\n01.03.2027\n\n3 Datensätze · 3 Gruppen\n\nDiagrammwerte anzeigen', 'Projekte · Tabelle · 3 Treffer\nDatensatz\tStatus\tBudget\tTermin\tNotizen\n\nWebsite Relaunch\t\nIn Arbeit\n\t\n2.400,00\xa0€\n\t\n15.02.2027\n\t\nNeue Startseite und Design-System\n\n\nStudio einrichten\t\nGeplant\n\t\n850,00\xa0€\n\t\n01.03.2027\n\t\n—\n\n\nArchiv organisieren\t\nAbgeschlossen\n\t\n0,00\xa0€\n\t\n20.11.2026\n\t\n—\n3 Treffer · Seite 1 / 1\nZurück\nWeiter', 'Neuer Datensatz in Projekte · Pflichtfelder und Formeln werden automatisch berücksichtigt.\n\nFormular öffnen']
+PASS sample, live KPI, all charts, embedded table, global search
+PASS native layout drag-and-drop
+PASS field filter and saved defaults
+PASS reorder, page settings, new widget
+Form fields 4
+PASS inline form writes common repository
+PASS SQLite round trip, invalid metadata rejected, merge, local reload, mobile
+
+=== test_factory_ui.py ===
+PASS visual rule setup, local update, confirmed manual run
+PASS blueprint validation and import, formula ID rewrite, existing app preserved
+PASS scoped module/template export and copy with remapped workflows, views, dashboards
+PASS actual standalone export, isolated workspace and local write
+PASS relational blueprint remapping and mocked AI endpoint; no automatic import
+PASS SQLite, server validation, merge, mobile rendering, no uncaught errors
+PASS corrupt JSON blocked; raw data preserved
+
+=== test_nodered.py ===
+PASS: Node-RED gateway HTTP, token/origin, deny-by-default, scoped reads, read-only, typed writes, stale revision, duplicate IDs, no delete, mock outgoing trigger, SQLite & backups
+
+=== test_events.py ===
+PASS event feed: committed create/update/delete, no-op & rejected write, pagination, scopes, no values, stale cursor, SQLite
+
+=== test_knowledge.py ===
+IndexedDB status: Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is denied in this context.
+PASS knowledge search, selection, Markdown, IndexedDB status/error path
+
+=== test_backup_crypto.js ===
+PASS WebCrypto AES-GCM roundtrip, random salt/IV, wrong password, tamper, version/iteration bounds
+
+=== test_primary.js ===
+PASS migration, old data untouched, 7 MiB staged snapshot, no acknowledgement before CAS (simulated backend)
+PASS restart, stale-tab CAS rejected, failed working copy exportable, further writes blocked
+PASS quota failure and queued writes stop, latest local draft kept
+PASS missing migrated database never re-seeds from stale legacy
+PASS malformed primary raw export retained
+PASS concurrent initialization and stale read check
+
+=== test_primary_ui.py ===
+PASS primary boot/migration, pending status, durable acknowledgement and simulated reopen, legacy unchanged
+PASS stale-tab failure blocks subsequent writes, raw recovery export includes draft
+PASS quota failure visible and previous durable snapshot retained
+PASS server sync waits for local transaction; confirmed base/local envelope persisted atomically (simulated backend/transport)
+
+=== test_vault.js ===
+PASS atomic migration of JSON and SQLite payload, encrypted rows, nonextractable key, wrong password rejected, legacy retained
+PASS encrypted PrimaryStore writes, audit, encrypted recovery points, stale CAS conflict
+PASS atomic password rotation, rollback on failure, stale key rejected, recovery points retained
+PASS ciphertext tampering, revision and row substitution detected
+PASS migration rollback, no fallback after missing marked primary
+
+=== test_vault_recovery.js ===
+PASS ciphertext-only raw vault export, offline recovery, wrong password and incomplete bundle rejected
+
+=== test_security_server.py ===
+PASS optional loopback auth, bearer separation, CSRF, permission CAS, protected table, revocation, transaction audit, no values/tokens, file modes, SQLite
+
+=== test_vault_ui.py ===
+PASS security UI: opt-in gate, migration, audit, encrypted change, lock handler, wrong password, simulated reopen, encrypted recovery points (bridged crypto / simulated IDB)
+
+=== test_delta.js ===
+PASS delta roundtrip, additions, field changes, reorder, malformed paths, cursor chain and per-conflict selection
+
+=== test_delta_server.py ===
+PASS real authenticated HTTP + SQLite: migration, delta pull, idempotent retry, conflicting change ID, stale cursor, Node-RED event bridge, rejected patch, transaction rollback on journal failure, device registry and journal gap fallback
+
+=== test_delta_ui.py ===
+PASS real server through simulated browser transport: offline queue, response loss, reopen, identical stable batch retry, later edits, delta download
+PASS two independent field decisions, synchronized result, Sync Control Center
+
+=== test_delta_vault.js ===
+PASS outbox, cursor, device metadata and payload encrypted in same primary row; exact change ID after vault reopen (WebCrypto + simulated IDB backend)
+
+=== test_documents.js ===
+PASS real Node WebCrypto: SHA-256, AES-GCM, deduplication, wrong password, tampered ciphertext, backup restore, lock/reopen, validation and full-text search; simulated transactional IO
+
+=== test_documents_server.py ===
+PASS actual HTTP/SQLite: additive migration, metadata-first upload, hash verification, deduplication, authenticated downloads, multi-link permissions, revision-bound Node-RED text processing, SQLite backup, corrupt blob rejection
+
+=== test_documents_ui.py ===
+PASS Chromium document UI: create vault, attach to record, text extraction, new version, deduplication, search, actual downloaded bytes, encrypted backup, lock/reopen, record shortcut; simulated IDB and crypto bridge
+
+=== test_documents_sync.py ===
+PASS two independent simulated browser vaults, actual HTTP+SQLite bridged: metadata sync, binary upload/download, hash verified, second sync transfers no binary
+
+=== test_mind.js ===
+PASS knowledge index, references/backlinks, text search, graph, timeline, RAG source references, SHA-256 source freshness, cosine ranking, metadata validation
+
+=== test_mind_ui.py ===
+PASS Chromium UI: wiki and link picker, graph navigation, custom edge, search, safe text rendering, source selection and actual JSON download, timeline, local reload, mobile viewport; simulated LocalStorage
+
+=== test_mind_server.py ===
+PASS real HTTP/SQLite: migration from no Mind metadata, delta transport, snapshot backup, server validation/rollback, Node-RED token + record and all-document-link permissions, no private wiki/vector leakage, pagination
+
+=== test_mind_semantic_ui.py ===
+PASS semantic UI: selected source export with digest, import vectors, cosine search, invalidation after text update; SHA-256 test bridge, no model runtime
+
+=== test_mind_vault.js ===
+PASS encrypted Mind notes/vectors and delta outbox persisted and reopened (WebCrypto + simulated IDB); independent Wiki fields merge
+
+=== test_mind_embed.py ===
+PASS embedding adapter: actual loopback HTTP to mock model, source digest, no truncation, redirect denial, cloud-name guard, exclusive output
+
+RESULT: 35/35 suites passed; failures: []
+
+=== Node-RED example flow ===
+PASS JSON structure and JS function syntax; actual Node-RED runtime not installed.
+
+=== Optional real-browser acceptance (not counted in 35 suites) ===
+Traceback (most recent call last):
+  File "/mnt/data/forge25_work/FORGE_Studio_2.4/test_documents_real_browser.py", line 10, in <module>
+    b=pw.chromium.launch(executable_path=os.environ.get('FORGE_CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox','--disable-dev-shm-usage']);p=b.new_page();p.set_default_timeout(12000);p.goto(url);p.wait_for_function('!!repo && forgeStore.primary && forgeStore.pending===0');p.locator('[data-act="documents"]').click();p.locator('[data-act="docunlock"]').click();p.locator('[name=pw]').fill(password);p.locator('[name=create]').check();p.locator('#dialogForm button[type=submit]').click();p.wait_for_function('!!documentVault && !documentBusy');p.locator('[data-act="docnew"]').click();p.locator('[name=title]').fill('Acceptance');p.locator('[name=file]').set_input_files({'name':'test.txt','mimeType':'text/plain','buffer':b'Actual encrypted document'});p.locator('#dialogForm button[type=submit]').click();p.wait_for_function('!documentBusy && docAll().length===1 && forgeStore.pending===0');p.reload();p.wait_for_function('!!repo && forgeStore.primary && forgeStore.pending===0');p.locator('[data-act="documents"]').click();p.locator('[data-act="docunlock"]').click();p.locator('[name=pw]').fill(password);p.locator('#dialogForm button[type=submit]').click();p.wait_for_function('!!documentVault && !documentBusy');assert p.evaluate('async()=>new TextDecoder().decode(await documentVault.get(docAll()[0].versions[0].hash))')=='Actual encrypted document';print('PASS real secure-origin IndexedDB/WebCrypto document vault persistence');b.close()
+                                                                                                                                                                                                   ~~~~~~^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:33677/FORGE_Studio_1.0.html
+Call log:
+  - navigating to "http://127.0.0.1:33677/FORGE_Studio_1.0.html", waiting until "load"
+
+
+BLOCKED: browser navigation administratively denied. Real IndexedDB/WebCrypto on regular origin, Safari/iOS and PWA restart remain unverified. Ollama runtime not installed; adapter uses mock HTTP provider in tests. No independent security audit.

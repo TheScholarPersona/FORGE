@@ -1,0 +1,729 @@
+# Prüfbestand: Features ohne vollständigen Funktionsnachweis.
+# Gleiches Format wie catalog/features/*.yaml plus `area`, `state`
+# (unvollstaendig | deaktiviert | nicht-nachgewiesen) und `reason`.
+# Nachweise, die bereits vorhanden sind, stehen mit; ein Feature wechselt in
+# den Katalog, sobald jedes Kriterium einen bestandenen Nachweis hat.
+features:
+  - id: ansichten.datensatz-graph
+    area: ansichten
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Graph der Datensatzbeziehungen
+    group: ansichten.views
+    summary: Zeigt tatsächlich gespeicherte Verweise zwischen Datensätzen als Netz.
+    description: |
+      Der Graph zeigt ein- und ausgehende Referenzen, optional eingegrenzt auf ein Referenzfeld.
+    usage:
+      - channel: web
+        text: "Ansichtendesigner → Darstellung „Graph“."
+    rules:
+      - Pro Seite höchstens 30 Ausgangsdatensätze, 80 Knoten und 160 Kanten.
+    dependsOn: [ansichten.sechs-darstellungen]
+    technical:
+      components: [view-designer.js]
+      uiRoutes: [views]
+    acceptance:
+      - id: kante-sichtbar
+        kind: effekt
+        text: Verweist eine Aufgabe auf ein Projekt, zeigt der Graph eine Kante zwischen beiden Datensätzen.
+      - id: knotenlimit
+        kind: regel
+        text: Bei mehr als 80 erreichbaren Datensätzen zeigt der Graph höchstens 80 Knoten.
+    evidence: []
+
+  - id: anwendungen.sqlite-austausch
+    area: anwendungen
+    state: unvollstaendig
+    reason: "Der Klartext-Export im SQLCipher-Modus (403) ist ohne SQLCipher-Treiber nicht prüfbar."
+    title: SQLite exportieren und importieren
+    group: anwendungen.austausch
+    summary: Exportiert den Workspace als SQLite-Datei und prüft importierte SQLite-Dateien vor der Übernahme.
+    description: |
+      Im Servermodus liefert der Server einen konsistenten Snapshot der Datenbank. Eine importierte
+      Datei wird nur lesend geöffnet, geprüft und als Vorschau zurückgegeben.
+    usage:
+      - channel: web
+        text: "„Daten & Einstellungen“ → „SQLite exportieren“ / „SQLite importieren“."
+      - channel: api
+        text: "`GET /api/database` liefert `FORGE.sqlite`; `POST /api/inspect` prüft eine hochgeladene Datei."
+    rules:
+      - Eine Datei ohne FORGE-Workspace wird abgelehnt (`400`).
+      - Im SQLCipher-Modus ist der Klartext-Export gesperrt (`403`).
+    dependsOn: []
+    technical:
+      components: [FORGE_Server.py, FORGE_Hardened.py, FORGE_Studio_1.0.html]
+      endpoints: ["GET /api/database", "POST /api/inspect"]
+      uiRoutes: [settings]
+      notes: ["Import öffnet die Datei mit `mode=ro` und `trusted_schema=OFF`."]
+    acceptance:
+      - id: export-lesbar
+        kind: effekt
+        text: Die exportierte SQLite-Datei enthält denselben Workspace und besteht die Integritätsprüfung.
+      - id: inspect-vorschau
+        kind: effekt
+        text: Eine hochgeladene gültige FORGE-Datenbank wird als validierter Workspace zurückgegeben, ohne den Server-Workspace zu ändern.
+      - id: kein-workspace
+        kind: regel
+        text: Eine SQLite-Datei ohne Workspace wird abgelehnt.
+        code: "400"
+      - id: sqlcipher-sperre
+        kind: regel
+        text: Mit SQLCipher-Schlüssel liefert der Export keinen Klartext.
+        code: "403"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "SqliteExchangeTest::test_exported_database_readable_and_intact"
+        covers: [export-lesbar]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "SqliteExchangeTest::test_inspect_returns_workspace_without_changing_server"
+        covers: [inspect-vorschau]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "SqliteExchangeTest::test_sqlite_without_workspace_rejected_400"
+        covers: [kein-workspace]
+
+  - id: anwendungen.sqlite-einzelplatz
+    area: anwendungen
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: SQLite im Einzelplatzmodus
+    group: anwendungen.austausch
+    summary: Nutzt im Browser eine SQLite-Datenbank (sql.js) statt des JSON-Speichers.
+    description: |
+      Ohne Server kann die portable HTML-Datei eine SQLite-WebAssembly-Engine aktivieren und den
+      Workspace darin halten. Die Engine wird beim ersten Mal geladen und lokal zwischengespeichert.
+    usage:
+      - channel: web
+        text: "Portable HTML öffnen → „Daten & Einstellungen“ → SQLite aktivieren."
+    rules:
+      - Schlägt die Aktivierung bei vorhandenem SQLite-Stand fehl, wird der JSON-Altstand für Änderungen gesperrt.
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+      notes: ["Speicherschlüssel `forge.studio.sqlite.v2`; Engine `sql.js@1.13.0`."]
+    acceptance:
+      - id: aktiviert
+        kind: effekt
+        text: Nach der Aktivierung bleibt ein erfasster Datensatz über einen Neustart im SQLite-Stand erhalten.
+    evidence: []
+
+  - id: anwendungen.offline-html
+    area: anwendungen
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Offline-HTML mit eingebetteter SQLite-Engine
+    group: anwendungen.austausch
+    summary: Erzeugt eine portable HTML-Datei, die die SQLite-Engine enthält und ohne Netz startet; Daten werden separat exportiert.
+    description: |
+      Nach der SQLite-Aktivierung schreibt FORGE eine Kopie der Oberfläche mit eingebetteter Engine.
+      Die Datei enthält keine Workspace-Daten; diese kommen per JSON- oder SQLite-Backup dazu.
+    usage:
+      - channel: web
+        text: "„Daten & Einstellungen“ → „Offline-HTML erstellen“."
+    rules:
+      - Ohne aktivierte SQLite-Engine wird keine Datei erzeugt.
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+    acceptance:
+      - id: engine-eingebettet
+        kind: effekt
+        text: Die erzeugte Datei enthält die SQLite-Engine und keine Datensätze des Workspace.
+      - id: ohne-engine
+        kind: regel
+        text: Ohne aktivierte Engine meldet FORGE „SQLite zuerst aktivieren“ und erzeugt keine Datei.
+    evidence: []
+
+  - id: apple.lokal-oeffnen
+    area: apple
+    state: nicht-nachgewiesen
+    reason: "Swift-Tests (AppleRuntime/Tests) sind nicht an JUnit-Berichte angebunden; kein signierter App-Build."
+    title: Lokal in der Apple-App arbeiten
+    group: apple.runtime
+    summary: Öffnet die mitgelieferte Oberfläche in der macOS- oder iOS-App und speichert nativ in SQLite.
+    description: |
+      Die App zeigt dieselbe HTML-Datei in einem WKWebView. Der Primärspeicher ist eine native
+      SQLite-Tabelle mit atomaren Vergleichs-und-Schreib-Operationen über eine kontrollierte Bridge.
+      Der Workspace-Tresor arbeitet unverändert in der Weboberfläche davor.
+    usage:
+      - channel: apple
+        text: "App starten → „Lokal öffnen“."
+    rules:
+      - Die Bridge nimmt nur Nachrichten des Hauptframes der mitgelieferten Startdatei an.
+      - casMany schreibt alle Änderungen oder keine.
+    dependsOn: [synchronisation.primaerspeicher]
+    technical:
+      components: [AppleRuntime/Sources/FORGEApp.swift, AppleRuntime/Sources/WebHost.swift, AppleRuntime/Sources/NativeStore.swift, native-bridge.js, AppleRuntime/Resources/FORGE.html]
+      notes: ["Bridge-Protokoll 1 mit den Operationen `hello`, `getMany`, `casMany`, `export`; Tabelle `primary_rows`."]
+    acceptance:
+      - id: nativ-gespeichert
+        kind: effekt
+        text: Ein in der App gespeicherter Datensatz ist nach Neustart der App vorhanden und liegt in `primary_rows`.
+      - id: cas-konflikt
+        kind: regel
+        text: Ein casMany mit veraltetem erwarteten Wert ändert keine Zeile.
+      - id: fremder-frame
+        kind: regel
+        text: Eine Bridge-Nachricht aus einem eingebetteten Frame wird abgewiesen.
+    evidence: []
+
+  - id: apple.server-verbinden
+    area: apple
+    state: nicht-nachgewiesen
+    reason: "Kein automatisierter Test der Apple-App in dieser Umgebung."
+    title: Apple-App mit dem eigenen Server verbinden
+    group: apple.runtime
+    summary: Verbindet die App mit dem FORGE-Server per HTTPS oder lokal per HTTP.
+    description: |
+      Erlaubt sind HTTPS-Adressen und HTTP nur für localhost/127.0.0.1, ohne Zugangsdaten in der URL.
+      Die App navigiert ausschließlich zur exakt bestätigten Startadresse.
+    usage:
+      - channel: apple
+        text: "App → „Verbinden“ → Serveradresse eingeben."
+    rules:
+      - HTTP zu anderen Hosts, Zugangsdaten oder Pfade in der Adresse werden abgelehnt.
+      - Navigation zu anderen Adressen wird blockiert.
+    dependsOn: [sicherheit.lan-https]
+    technical:
+      components: [AppleRuntime/Sources/Endpoint.swift, AppleRuntime/Sources/WebHost.swift, AppleRuntime/Info.plist]
+    acceptance:
+      - id: verbunden
+        kind: effekt
+        text: Mit https://192.168.178.25:8765 öffnet die App die Serveroberfläche unter /?mode=sqlite.
+      - id: http-fremd
+        kind: regel
+        text: Die Adresse http://192.168.178.25:8765 wird mit Fehlermeldung abgelehnt.
+    evidence: []
+
+  - id: apple.geraetesperre
+    area: apple
+    state: nicht-nachgewiesen
+    reason: "Braucht signierte App und Geräteanmeldung; nicht automatisiert prüfbar."
+    title: Gerätesperre mit Face ID, Touch ID oder Gerätecode
+    group: apple.runtime
+    summary: Schützt das Öffnen der App zusätzlich durch die Geräteanmeldung.
+    description: |
+      Ein Keychain-Eintrag, nur auf diesem Gerät und nur bei Anwesenheit des Nutzers lesbar, steuert die
+      Sperre. Er ist kein Schlüssel für die Workspace-Verschlüsselung.
+    usage:
+      - channel: apple
+        text: In der App die Gerätesperre aktivieren; beim Öffnen anmelden.
+    rules:
+      - Ohne verfügbare Geräteanmeldung wird die Sperre nicht aktiviert.
+      - Ein vorhandener Keychain-Eintrag wird nie stillschweigend ersetzt.
+    dependsOn: [apple.lokal-oeffnen]
+    technical:
+      components: [AppleRuntime/Sources/DeviceGate.swift, AppleRuntime/Sources/WebHost.swift]
+      notes: ["Keychain-Dienst `local.forge.studio.native.gate.v1`; erfordert signierte App."]
+    acceptance:
+      - id: sperrt
+        kind: effekt
+        text: Mit aktivierter Sperre zeigt die App den Workspace erst nach erfolgreicher Geräteanmeldung.
+      - id: abbruch
+        kind: regel
+        text: Bei abgebrochener Geräteanmeldung bleibt der Workspace verborgen.
+    evidence: []
+
+  - id: apple.export
+    area: apple
+    state: nicht-nachgewiesen
+    reason: "Nativer Sichern-Dialog nicht automatisiert prüfbar."
+    title: Exporte über den nativen Dialog
+    group: apple.runtime
+    summary: Speichert Backups und Exporte der Oberfläche über den Sichern-Dialog von macOS oder iOS.
+    description: |
+      Die Oberfläche übergibt Name und Inhalt; die App zeigt einen Dialog und speichert nichts ohne Bestätigung.
+    usage:
+      - channel: apple
+        text: Beliebigen Export in der Oberfläche auslösen → Speicherort wählen.
+    rules:
+      - Ohne Bestätigung im Dialog wird keine Datei geschrieben.
+    dependsOn: [apple.lokal-oeffnen]
+    technical:
+      components: [AppleRuntime/Sources/FORGEApp.swift, AppleRuntime/Sources/WebHost.swift, native-bridge.js]
+    acceptance:
+      - id: gespeichert
+        kind: effekt
+        text: Ein JSON-Backup aus der App liegt nach Bestätigung am gewählten Ort mit identischem Inhalt.
+      - id: abgebrochen
+        kind: regel
+        text: Bei Abbruch des Dialogs entsteht keine Datei.
+    evidence: []
+
+  - id: automatisierung.app-aus-blueprint
+    area: automatisierung
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Anwendung aus Blueprint erzeugen
+    group: automatisierung.factory
+    summary: Prüft eine Blueprint-Beschreibung (JSON) und legt daraus eine neue Anwendung an.
+    description: |
+      Ein Blueprint beschreibt Tabellen und Felder mit Schlüsseln. Er kann von Hand oder mit einem
+      kopierten KI-Prompt in einem beliebigen Werkzeug erstellt werden. FORGE prüft ihn vor der Installation.
+    usage:
+      - channel: web
+        text: "Application Factory → „KI-Prompt kopieren“ oder „Beispiel-JSON“ → „JSON einfügen“; alternativ Nexus → „Blueprint prüfen“."
+    rules:
+      - Ein Blueprint mit doppelten Schlüsseln oder unbekannten Feldtypen wird abgelehnt.
+      - FORGE ruft dafür kein KI-Modell auf.
+    dependsOn: []
+    technical:
+      components: [factory-designer.js, nexus-ui.js]
+      uiRoutes: [factory, market]
+      notes: ["Format `forge-blueprint`, Version 1."]
+    acceptance:
+      - id: app-erzeugt
+        kind: effekt
+        text: Das Beispiel-Blueprint „Vertragsverwaltung“ erzeugt eine Anwendung mit der Tabelle „Verträge“.
+      - id: doppelte-schluessel
+        kind: regel
+        text: Ein Blueprint mit zwei Feldern gleichen Schlüssels wird mit Fehlermeldung abgelehnt.
+    evidence: []
+
+  - id: automatisierung.modul-austausch
+    area: automatisierung
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Module und Vorlagen austauschen
+    group: automatisierung.factory
+    summary: Exportiert eine Anwendung als Modul oder leere Vorlage und importiert sie als Kopie.
+    description: |
+      Ein Modul enthält Struktur und Daten, eine Vorlage nur die Struktur. Beim Import entstehen
+      neue IDs; vorhandene Anwendungen bleiben unberührt.
+    usage:
+      - channel: web
+        text: "Application Factory → „Modul exportieren“ / „Vorlage exportieren“ / „Modul / Vorlage importieren“."
+    rules:
+      - Das Leadership-Modul wird nicht als generisches Modul importiert.
+    dependsOn: [anwendungen.anwendung-verwalten]
+    technical:
+      components: [factory-designer.js]
+      uiRoutes: [factory]
+    acceptance:
+      - id: kopie
+        kind: effekt
+        text: Ein exportiertes und wieder importiertes Modul ergibt eine zweite Anwendung mit gleichen Datensätzen und anderen IDs.
+      - id: vorlage-leer
+        kind: regel
+        text: Eine importierte Vorlage enthält Tabellen und Felder, aber keine Datensätze.
+    evidence: []
+
+  - id: automatisierung.html-app-export
+    area: automatisierung
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Eigenständige HTML-App exportieren
+    group: automatisierung.factory
+    summary: Erzeugt aus einer Anwendung eine einzelne HTML-Datei mit eigenem lokalen Speicher.
+    description: |
+      Die exportierte App läuft ohne Server und speichert unter einem eigenen Schlüssel
+      (`.app.<ID>`), getrennt vom Haupt-Workspace.
+    usage:
+      - channel: web
+        text: "Application Factory → „HTML-App exportieren“."
+    rules: []
+    dependsOn: [anwendungen.anwendung-verwalten]
+    technical:
+      components: [factory-designer.js, FORGE_Studio_1.0.html]
+      uiRoutes: [factory]
+      notes: ["Startdaten im Skriptblock `factorySeed`."]
+    acceptance:
+      - id: eigener-speicher
+        kind: effekt
+        text: Ein in der exportierten App gespeicherter Datensatz erscheint nicht im Haupt-Workspace.
+    evidence: []
+
+  - id: betrieb.serverbackup-cli
+    area: betrieb
+    state: unvollstaendig
+    reason: "Tests vorhanden, laufen aber nur mit Python 3.11+ und dem Paket cryptography; hier übersprungen (Python 3.9)."
+    title: Verschlüsselte Serversicherung per Kommandozeile
+    group: betrieb.sicherung
+    summary: Erzeugt Schlüssel, sichert, prüft und stellt die SQLite-Datenbank verschlüsselt wieder her.
+    description: |
+      `keygen` erzeugt einen 256-Bit-Schlüssel. `snapshot` schreibt eine AES-256-GCM-Sicherung, `verify`
+      prüft sie, `restore` schreibt eine neue Klartext-Datenbank, `inspect` zeigt Integrität, Schema,
+      Revision und Bestand.
+    usage:
+      - channel: cli
+        text: "`python3 platform_hardening.py snapshot FORGE.sqlite Backup.forgebackup --key backup.key` (ebenso keygen, verify, restore, inspect)."
+    rules:
+      - Vorhandene Ausgabedateien werden nicht überschrieben.
+      - Restore erneuert Sync- und Ereignis-Identitäten und bricht offene Agentenaufträge ab.
+      - Benötigt Python 3.11 und das Paket cryptography.
+    dependsOn: []
+    technical:
+      components: [platform_hardening.py]
+      commands: ["platform_hardening:keygen", "platform_hardening:snapshot", "platform_hardening:verify", "platform_hardening:restore", "platform_hardening:inspect"]
+    acceptance:
+      - id: rundlauf
+        kind: effekt
+        text: Snapshot, verify und restore ergeben eine Datenbank mit derselben Revision und demselben Workspace.
+      - id: falscher-schluessel
+        kind: regel
+        text: verify mit falschem Schlüssel schlägt fehl.
+      - id: kein-ueberschreiben
+        kind: regel
+        text: restore auf eine vorhandene Datei bricht ab.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "ServerBackupCliTest::test_snapshot_verify_restore_roundtrip"
+        covers: [rundlauf]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "ServerBackupCliTest::test_verify_with_wrong_key_fails"
+        covers: [falscher-schluessel]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "ServerBackupCliTest::test_restore_onto_existing_file_aborts"
+        covers: [kein-ueberschreiben]
+
+  - id: betrieb.sqlcipher
+    area: betrieb
+    state: nicht-nachgewiesen
+    reason: "SQLCipher-Treiber nicht installiert; laut Handbuch auch praktisch nicht verifiziert."
+    title: SQLCipher-Livebetrieb (optional)
+    group: betrieb.sicherung
+    summary: Betreibt die Server-Datenbank verschlüsselt mit SQLCipher.
+    description: |
+      `cipher-init` legt eine neue verschlüsselte Datenbank an. Mit `FORGE_SQLCIPHER_KEY_FILE` öffnet der
+      Server sie; der Klartext-Export ist dann gesperrt. Laut Handbuch praktisch nicht verifiziert.
+    usage:
+      - channel: cli
+        text: "`python3 platform_hardening.py cipher-init FORGE.sqlite --key cipher.key`; Start mit `FORGE_SQLCIPHER_KEY_FILE=cipher.key`."
+    rules:
+      - SQLCipher-Snapshots und AES-GCM-Backups lassen sich nicht gleichzeitig aktivieren.
+      - Klartext-Export der Datenbank ist gesperrt (`403`).
+    dependsOn: [betrieb.server-starten]
+    technical:
+      components: [platform_hardening.py, FORGE_Hardened.py]
+      commands: ["platform_hardening:cipher-init"]
+      endpoints: ["GET /api/database"]
+    acceptance:
+      - id: verschluesselt
+        kind: effekt
+        text: Die mit cipher-init angelegte Datei beginnt nicht mit dem SQLite-Klartextkopf und lässt sich nur mit dem Schlüssel öffnen.
+      - id: export-gesperrt
+        kind: regel
+        text: Im SQLCipher-Modus wird der Datenbank-Export abgelehnt.
+        code: "403"
+    evidence: []
+
+  - id: intelligenz.rag-chat
+    area: intelligenz
+    state: unvollstaendig
+    reason: "„Abbrechen sendet nichts“ ist nur in der Oberfläche prüfbar; Server-Kriterien sind nachgewiesen."
+    title: KI-Chat mit geprüften Quellen
+    group: intelligenz.chat
+    summary: Beantwortet eine Frage mit einem lokalen Modell anhand ausgewählter FORGE-Quellen.
+    description: |
+      „Quellen automatisch finden“ sucht lokal im Mind-Index. „KI-Anfrage prüfen“ zeigt den
+      vollständigen Auftrag; erst „Freigeben und ausführen“ sendet ihn. Quellenmarker [S1], [S2]
+      werden gegen die gesendeten Quellen abgeglichen; unbekannte Marker werden gekennzeichnet.
+    usage:
+      - channel: web
+        text: "FORGE Intelligence → Modell wählen → Frage → „Quellen automatisch finden“ → „KI-Anfrage prüfen“ → „Freigeben und ausführen“."
+      - channel: api
+        text: "`POST /api/ai/run` mit `operation: chat`, Modell, Modus, Frage und bis zu 12 Quellen."
+    rules:
+      - Ohne Aktivierung oder Anmeldung wird abgelehnt (`403`).
+      - Ungültige Anfrage oder nicht erlaubtes Modell wird abgelehnt (`400`).
+      - Ist das Modell nicht erreichbar, meldet der Server einen Fehler (`502`).
+      - Anfrage höchstens 400.000 Bytes, sonst Ablehnung (`413`).
+      - Antworten mit Tool-Aufrufen werden verworfen.
+    dependsOn: [intelligenz.gateway-status, wissen.wissenssuche-graph]
+    technical:
+      components: [intelligence_gateway.py, intelligence-engine.js, intelligence-designer.js, FORGE_Server.py]
+      endpoints: ["POST /api/ai/run"]
+      uiRoutes: [intelligence]
+      notes: ["Ollama `/api/chat` auf 127.0.0.1; `num_predict` 1.800; Sitzung höchstens 10 Antworten im Arbeitsspeicher."]
+    acceptance:
+      - id: antwort-mit-zitaten
+        kind: effekt
+        text: Eine freigegebene Anfrage liefert eine Antwort, deren Marker [S1] als bekannte Quelle erkannt wird.
+      - id: ohne-freigabe
+        kind: regel
+        text: Abbrechen in der Prüfansicht sendet keine Anfrage an den Server.
+      - id: deaktiviert
+        kind: regel
+        text: Bei deaktiviertem Gateway wird die Anfrage abgelehnt.
+        code: "403"
+      - id: modell-unerlaubt
+        kind: regel
+        text: Eine Anfrage mit nicht freigegebenem Modell wird abgelehnt.
+        code: "400"
+      - id: modell-weg
+        kind: regel
+        text: Ist Ollama nicht erreichbar, antwortet der Server mit einem Gateway-Fehler.
+        code: "502"
+      - id: zu-gross
+        kind: regel
+        text: Eine Anfrage über 400.000 Bytes wird abgelehnt.
+        code: "413"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatTest::test_answer_with_known_citation"
+        covers: [antwort-mit-zitaten]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatFailureTest::test_disabled_gateway_rejected_403"
+        covers: [deaktiviert]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatTest::test_unknown_model_rejected_400"
+        covers: [modell-unerlaubt]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatFailureTest::test_unreachable_model_502"
+        covers: [modell-weg]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatTest::test_oversized_request_rejected_413"
+        covers: [zu-gross]
+
+  - id: intelligenz.assistenten
+    area: intelligenz
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Assistenten-Modi
+    group: intelligenz.chat
+    summary: Bietet Executive Briefing, Dokumentenzusammenfassung und Vorschläge für Wissensverbindungen.
+    description: |
+      Jeder Modus wählt passende Quellen vor (Leadership-Datensätze bzw. Dokumentversionen) und gibt
+      dem Modell eine eigene Anweisung. Vorschläge für Wissensverbindungen werden nie automatisch als Kanten angelegt.
+    usage:
+      - channel: web
+        text: "FORGE Intelligence → Assistent wählen."
+    rules:
+      - Binärdateien werden nie an die KI übertragen, nur Indextexte.
+      - Vorgeschlagene Beziehungen entstehen erst durch manuelles Anlegen.
+    dependsOn: [intelligenz.rag-chat]
+    technical:
+      components: [intelligence_gateway.py, intelligence-designer.js]
+      uiRoutes: [intelligence]
+      notes: ["Modi `chat`, `executive`, `summary`, `links`."]
+    acceptance:
+      - id: briefing-quellen
+        kind: effekt
+        text: Das Executive Briefing wählt Leadership-Datensätze als Quellen vor.
+      - id: keine-kanten
+        kind: regel
+        text: Nach einer Antwort im Modus Wissensverbindungen ist die Zahl der Mind-Beziehungen unverändert.
+    evidence: []
+
+  - id: intelligenz.embeddings
+    area: intelligenz
+    state: unvollstaendig
+    reason: "Speichern der Vektoren in FORGE Mind geschieht in der Oberfläche; nur die Ablehnung ist nachgewiesen."
+    title: Embeddings über das Gateway
+    group: intelligenz.gateway
+    summary: Lässt Vektoren für bis zu 12 Texte vom lokalen Embedding-Modell berechnen.
+    description: |
+      Die Vektoren werden geprüft (gleiche Anzahl, endliche Werte, einheitliche Dimension) und
+      danach in FORGE Mind für die semantische Suche verwendet.
+    usage:
+      - channel: web
+        text: "FORGE Mind → Embeddings über das Gateway berechnen."
+      - channel: api
+        text: "`POST /api/ai/run` mit `operation: embed`."
+    rules:
+      - Höchstens 12 Texte, je 12.000 und zusammen 48.000 Zeichen (`400`).
+    dependsOn: [intelligenz.gateway-status, wissen.semantische-suche]
+    technical:
+      components: [intelligence_gateway.py, forge_embed.py, mind-designer.js]
+      endpoints: ["POST /api/ai/run"]
+      uiRoutes: [mind]
+      notes: ["Ollama `/api/embed` mit `truncate: false`."]
+    acceptance:
+      - id: vektoren
+        kind: effekt
+        text: Zwei Texte liefern zwei Vektoren gleicher Dimension, die in FORGE Mind gespeichert werden.
+      - id: zu-viele
+        kind: regel
+        text: Ein Auftrag mit 13 Texten wird abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "ChatTest::test_thirteen_texts_rejected_400"
+        covers: [zu-viele]
+
+  - id: leadership.fachmodul
+    area: leadership
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Project Leadership OS
+    group: leadership.fachmodul
+    summary: Führt Projekte, Aufgaben, Risiken, Entscheidungen und weitere Register in der Originaloberfläche.
+    description: |
+      Das eingebettete Fachmodul nutzt 20 reservierte Tabellen im normalen FORGE-Datenbestand. Es hat
+      eigenes Cockpit, Projektanlage und verknüpfte Aufgaben. „Zurück zu FORGE“ führt zum App-Baukasten.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Project Leadership OS“ → „Fachmodul öffnen“."
+      - channel: nodered
+        text: Lesend über die freigegebenen Tabellen; Schreiben ist ausgeschlossen.
+    rules:
+      - Register sind nur im Fachmodul bearbeitbar; generische Designer zeigen sie lesend.
+      - Node-RED erhält höchstens Leserechte.
+    dependsOn: []
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [leadership]
+      notes: ["App-ID `forge:leadership:v1`, IDs mit Präfix `pl:`; Originalmodul als Skriptblock `leadershipSource` (iframe/srcdoc)."]
+    acceptance:
+      - id: projekt-angelegt
+        kind: effekt
+        text: Ein im Fachmodul angelegtes Projekt mit verknüpfter Aufgabe ist nach dem Neuladen samt Verknüpfung vorhanden.
+      - id: nur-im-fachmodul
+        kind: regel
+        text: Im Ansichtendesigner geöffnete Leadership-Datensätze lassen sich nicht bearbeiten, nur im Fachmodul öffnen.
+    evidence: []
+
+  - id: leadership.projekt-os-import
+    area: leadership
+    state: nicht-nachgewiesen
+    reason: "Nur über die Weboberfläche bedienbar; Browser-Tests (Playwright) fehlen in dieser Umgebung."
+    title: Project-OS-Backup übernehmen
+    group: leadership.fachmodul
+    summary: Importiert ein JSON-Backup des ursprünglichen Project OS (Schema 4) in das Fachmodul.
+    description: |
+      Der Import ersetzt nur die Leadership-Daten. Andere FORGE-Anwendungen bleiben erhalten.
+    usage:
+      - channel: web
+        text: "Im Fachmodul Einstellungen → „JSON importieren“ → bestätigen."
+    rules:
+      - Der Import ersetzt nur die Leadership-Register.
+    dependsOn: [leadership.fachmodul]
+    technical:
+      components: [FORGE_Studio_1.0.html]
+      uiRoutes: [leadership]
+    acceptance:
+      - id: daten-uebernommen
+        kind: effekt
+        text: Nach dem Import eines Project-OS-Backups mit einem Projekt zeigt das Cockpit dieses Projekt.
+      - id: andere-apps-bleiben
+        kind: regel
+        text: Eine vorher vorhandene eigene Anwendung ist nach dem Import unverändert.
+    evidence: []
+
+  - id: sicherheit.tresor-rohdaten
+    area: sicherheit
+    state: nicht-nachgewiesen
+    reason: "Noch kein Test, der einen echten Tresor-Rohexport mit recover_vault.py entschlüsselt."
+    title: Tresor-Rohdaten retten
+    group: sicherheit.tresor
+    summary: Exportiert die verschlüsselten Tresorzeilen und entschlüsselt sie offline mit einem Kommandozeilenwerkzeug.
+    description: |
+      Auch am Sperrbildschirm lässt sich der Rohstand als `FORGE_Tresor_*.json` sichern. Das Werkzeug
+      liest das Passwort verdeckt ein, prüft alle Zeilen und schreibt in einen neuen Ordner.
+    usage:
+      - channel: web
+        text: "Security Center → „Tresor-Rohdaten sichern“."
+      - channel: cli
+        text: "`python3 recover_vault.py FORGE_Tresor_123.json ./recovery-neu` (oder `node recover_vault.js`)."
+    rules:
+      - Bestehende Ordner werden nie überschrieben; Ausgabe mit Rechten 0700/0600.
+    dependsOn: [sicherheit.workspace-tresor]
+    technical:
+      components: [security-center.js, recover_vault.py, recover_vault.js]
+      uiRoutes: [settings]
+    acceptance:
+      - id: entschluesselt
+        kind: effekt
+        text: Mit richtigem Passwort schreibt das Werkzeug den entschlüsselten Workspace in den neuen Ordner.
+      - id: kein-ueberschreiben
+        kind: regel
+        text: Existiert der Zielordner bereits, bricht das Werkzeug ohne Änderung ab.
+    evidence: []
+
+  - id: synchronisation.konflikte-loesen
+    area: synchronisation
+    state: unvollstaendig
+    reason: "Auswahl im Konfliktdialog und Hochladen des gewählten Werts sind nur über die Oberfläche prüfbar."
+    title: Konflikte bewusst lösen
+    group: synchronisation.abgleich
+    summary: Führt unabhängige Änderungen automatisch zusammen und lässt bei echten Konflikten je Stelle wählen.
+    description: |
+      Der Drei-Wege-Abgleich vereint verschiedene Datensätze und Felder automatisch. Bei gleichzeitiger
+      Änderung desselben Werts zeigt der Dialog beide Versionen. Struktur- oder Löschkonflikte erscheinen
+      als Block. Beide Stände samt Basis lassen sich vorher exportieren.
+    usage:
+      - channel: web
+        text: "Schaltfläche „Konflikte“ in der Kopfleiste → je Stelle wählen oder „Gesamten lokalen Stand übernehmen“; „Beide Stände & Basis sichern“."
+    rules:
+      - Vor der Auflösung prüft FORGE erneut den Serverstand.
+      - Konfliktexporte enthalten Klartext, auch bei aktivem Tresor.
+    dependsOn: [synchronisation.delta-sync]
+    technical:
+      components: [advanced-sync.js, sync-core.js, FORGE_Studio_1.0.html]
+      uiRoutes: [settings]
+    acceptance:
+      - id: automatisch
+        kind: effekt
+        text: Ändern zwei Geräte verschiedene Felder desselben Datensatzes, enthält das Ergebnis beide Änderungen ohne Dialog.
+      - id: auswahl
+        kind: effekt
+        text: Bei gleichem Feld auf beiden Geräten übernimmt die Wahl „lokal“ den lokalen Wert auf dem Server.
+      - id: loeschen-gegen-bearbeiten
+        kind: regel
+        text: Löscht ein Gerät einen Datensatz, den das andere bearbeitet hat, erscheint ein Konflikt statt eines stillen Verlusts.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Änderungen verschiedener Felder desselben Datensatzes werden ohne Konflikt zusammengeführt"
+        covers: [automatisch]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Löschen gegen Bearbeiten ergibt einen Konflikt statt eines stillen Verlusts"
+        covers: [loeschen-gegen-bearbeiten]
+
+  - id: wissen.semantische-suche
+    area: wissen
+    state: unvollstaendig
+    reason: "Die Ablehnung veralteter Vektoren passiert beim Import in der Oberfläche."
+    title: Semantische Suche mit Embeddings
+    group: wissen.mind
+    summary: Importiert extern berechnete Vektoren und sucht Quellen nach inhaltlicher Ähnlichkeit.
+    description: |
+      „Embedding-Auftrag“ exportiert die Texte; ein eigener Modellprozess berechnet die Vektoren.
+      Beim Import prüft FORGE den Digest gegen die aktuelle Quelle. Alternativ berechnet das
+      Intelligence-Gateway die Vektoren lokal.
+    usage:
+      - channel: web
+        text: "FORGE Mind → Embeddings → „Embedding-Auftrag“, „Vektoren importieren“, „Semantisch suchen“."
+    rules:
+      - Vektoren für eine geänderte Quelle (anderer Digest) werden nicht übernommen.
+      - Höchstens 250 Vektoren mit 2 bis 1.536 Dimensionen, je Modell einheitlich (`400`).
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [mind-engine.js, mind-designer.js, forge_embed.py, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [mind]
+      notes: ["Workspace-Objekt `mind.vectors`."]
+    acceptance:
+      - id: aehnlichste-zuerst
+        kind: effekt
+        text: Eine Suchanfrage mit einem Vektor nahe an Quelle A listet A vor einer unähnlichen Quelle B.
+      - id: veralteter-digest
+        kind: regel
+        text: Ein Vektor mit veraltetem Digest wird beim Import abgewiesen.
+      - id: dimension
+        kind: regel
+        text: Zwei Vektoren desselben Modells mit unterschiedlicher Dimension werden vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Semantische Suche listet die ähnlichste Quelle zuerst"
+        covers: [aehnlichste-zuerst]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_vectors_with_mixed_dimensions_rejected_400"
+        covers: [dimension]

@@ -1,0 +1,189 @@
+area: wissen
+features:
+  - id: wissen.wissenssuche-graph
+    title: Wissenssuche und Wissensgraph
+    group: wissen.mind
+    summary: Durchsucht Datensätze, Wiki und Dokumenttexte und zeigt Beziehungen als interaktiven Graph.
+    description: |
+      Mehrere Suchbegriffe werden mit UND verknüpft. „Graph“ zeigt ein oder zwei Beziehungsschritte in
+      beide Richtungen; ein Klick fokussiert einen Knoten. „Details“ zeigt Kontext und Backlinks.
+    usage:
+      - channel: web
+        text: "Seitenleiste „FORGE Mind“ → „Suchen“ → „Graph“ oder „Details“."
+    rules:
+      - Formelergebnisse werden nicht durchsucht.
+      - Leadership-Quellen öffnen sich im Fachmodul, nicht im generischen Formular.
+    dependsOn: []
+    technical:
+      components: [mind-engine.js, mind-designer.js]
+      uiRoutes: [mind]
+    acceptance:
+      - id: backlinks
+        kind: effekt
+        text: Verweist ein Wiki-Artikel auf einen Datensatz, zeigt dessen Detailansicht den Artikel als Backlink.
+      - id: tiefe
+        kind: effekt
+        text: Mit Tiefe 2 zeigt der Graph auch Nachbarn der Nachbarn, mit Tiefe 1 nicht.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Wiki-Artikel mit Verweis erscheint als Backlink des Datensatzes"
+        covers: [backlinks]
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Graph mit Tiefe 2 zeigt Nachbarn der Nachbarn, Tiefe 1 nicht"
+        covers: [tiefe]
+
+  - id: wissen.beziehungen
+    title: Eigene Wissensbeziehungen
+    group: wissen.mind
+    summary: Verbindet zwei Quellen mit einer frei benannten Beziehung wie „begründet“ oder „widerspricht“.
+    description: |
+      Quellen sind Datensätze, Dokumente, Versionen oder Wiki-Artikel. Eigene Kanten lassen sich in
+      den Details wieder entfernen.
+    usage:
+      - channel: web
+        text: "FORGE Mind → „Beziehung hinzufügen“."
+    rules:
+      - Quelle und Ziel müssen verschieden sein; Bezeichnung höchstens 80 Zeichen.
+      - Höchstens 3.000 Beziehungen; der Server lehnt mehr ab (`400`).
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [mind-engine.js, mind-designer.js, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [mind]
+      notes: ["Workspace-Objekt `mind.edges`."]
+    acceptance:
+      - id: kante-im-graph
+        kind: effekt
+        text: Eine neue Beziehung „widerspricht“ erscheint mit Bezeichnung im Graph beider Quellen.
+      - id: selbstbezug
+        kind: regel
+        text: Eine Beziehung von einer Quelle auf sich selbst wird vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Eigene Beziehung erscheint mit Bezeichnung im Graph beider Quellen"
+        covers: [kante-im-graph]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_relation_to_itself_rejected_400"
+        covers: [selbstbezug]
+
+  - id: wissen.wiki
+    title: Persönliches Wiki
+    group: wissen.mind
+    summary: Schreibt Wiki-Artikel mit Links auf Datensätze, Dokumente und andere Artikel.
+    description: |
+      „Link einfügen“ setzt einen Verweis auf eine Quelle in den Text. Artikel sind in Suche, Graph und Universal Search enthalten.
+    usage:
+      - channel: web
+        text: "FORGE Mind → „Wiki-Artikel“ → „Link einfügen“."
+    rules:
+      - Höchstens 500 Artikel, je 50.000 Zeichen, zusammen 2.000.000 Zeichen.
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [mind-engine.js, mind-designer.js, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [mind]
+      notes: ["Workspace-Objekt `mind.notes`."]
+    acceptance:
+      - id: artikel-gefunden
+        kind: effekt
+        text: Ein gespeicherter Artikel wird über ein Wort aus seinem Text gefunden.
+      - id: laengenlimit
+        kind: regel
+        text: Ein Artikel mit mehr als 50.000 Zeichen wird nicht gespeichert.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Gespeicherter Wiki-Artikel wird über ein Wort aus seinem Text gefunden"
+        covers: [artikel-gefunden]
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_wiki_article_over_50000_chars_not_saved"
+        covers: [laengenlimit]
+
+  - id: wissen.timeline
+    title: Knowledge Timeline
+    group: wissen.mind
+    summary: Ordnet Datensätze, Dokumentversionen und Wiki-Artikel chronologisch.
+    description: |
+      Die Zeitleiste nutzt Anlage- und Änderungszeitpunkte der Quellen.
+    usage:
+      - channel: web
+        text: "FORGE Mind → Timeline."
+    rules: []
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [mind-engine.js, mind-designer.js]
+      uiRoutes: [mind]
+    acceptance:
+      - id: reihenfolge
+        kind: effekt
+        text: Ein später geänderter Artikel steht in der Zeitleiste vor einem früher geänderten.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Später geänderter Artikel steht in der Zeitleiste vor einem früher geänderten"
+        covers: [reihenfolge]
+
+  - id: wissen.rag-kontext
+    title: Quellen als Kontext exportieren
+    group: wissen.mind
+    summary: Exportiert ausgewählte Quellen mit Auszügen und Prüfsummen als Kontext für externe Werkzeuge.
+    description: |
+      Der RAG Context Builder sammelt Quellen mit Referenz, Titel, Auszug und SHA-256-Digest.
+      Er sendet selbst nichts an ein Modell.
+    usage:
+      - channel: web
+        text: "FORGE Mind → Quellen auswählen → „Quellen exportieren“."
+    rules:
+      - Der Export enthält Klartext, auch bei aktivem Tresor.
+    dependsOn: [wissen.wissenssuche-graph]
+    technical:
+      components: [mind-engine.js, mind-designer.js]
+      uiRoutes: [mind]
+    acceptance:
+      - id: export-inhalt
+        kind: effekt
+        text: Der Export zweier gewählter Quellen enthält genau diese zwei Einträge mit Referenz, Auszug und Digest.
+    evidence:
+      - kind: unit
+        file: tests/unit/nexus-mind.test.js
+        test: "Kontextexport zweier Quellen enthält genau diese zwei mit Referenz, Auszug und Digest"
+        covers: [export-inhalt]
+
+  - id: wissen.knowledge-center
+    title: Knowledge Center
+    group: wissen.knowledge
+    summary: Durchsucht rohe Feldwerte aller Anwendungen und übergibt eine Auswahl als Markdown.
+    description: |
+      Die Suche umfasst Feldwerte, Feldnamen, Tabellen- und Anwendungsnamen. Bis zu 25 Datensätze
+      lassen sich als Markdown-Übergabe exportieren.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Knowledge Center“ → „Suchen“ → „Auswahl als Markdown“."
+    rules:
+      - Höchstens 200 Treffer und 25 ausgewählte Datensätze; lange Werte werden auf 5.000 Zeichen gekürzt.
+    dependsOn: []
+    technical:
+      components: [knowledge-center.js]
+      uiRoutes: [knowledge]
+    acceptance:
+      - id: markdown
+        kind: effekt
+        text: Die Markdown-Übergabe zweier Datensätze enthält beide mit Feldnamen und Werten.
+      - id: kuerzung
+        kind: regel
+        text: Ein Feldwert mit 6.000 Zeichen erscheint in der Übergabe gekürzt auf 5.000 Zeichen.
+    evidence:
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Markdown-Übergabe zweier Datensätze enthält beide mit Feldnamen und Werten"
+        covers: [markdown]
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Feldwert mit 6000 Zeichen erscheint in der Übergabe auf 5000 Zeichen gekürzt"
+        covers: [kuerzung]

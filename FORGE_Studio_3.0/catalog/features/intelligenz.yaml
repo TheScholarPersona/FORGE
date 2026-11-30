@@ -1,0 +1,100 @@
+area: intelligenz
+features:
+  - id: intelligenz.gateway-status
+    title: KI-Gateway prüfen
+    group: intelligenz.gateway
+    summary: Zeigt, ob die lokale KI aktiviert ist und welche Chat- und Embedding-Modelle erlaubt sind.
+    description: |
+      Die Freigabe erfolgt beim Serverstart über Umgebungsvariablen. Cloud-Modelle werden aus der
+      Liste entfernt. Der Statusabruf verbindet sich nicht mit dem Modell.
+    usage:
+      - channel: web
+        text: "FORGE Intelligence → „Gateway prüfen“."
+      - channel: api
+        text: "`GET /api/ai/status`."
+    rules:
+      - Ohne Server-Anmeldung meldet das Gateway keine Modelle.
+      - Modellnamen mit „cloud“ werden nie freigegeben.
+    dependsOn: []
+    technical:
+      components: [intelligence_gateway.py, intelligence-designer.js, FORGE_Server.py]
+      endpoints: ["GET /api/ai/status"]
+      uiRoutes: [intelligence]
+      notes: ["Umgebungsvariablen `FORGE_AI_ENABLE`, `FORGE_AI_CHAT_MODELS`, `FORGE_AI_EMBED_MODELS`, `FORGE_AI_PORT`."]
+    acceptance:
+      - id: modelle-gelistet
+        kind: effekt
+        text: Mit aktivierter KI und Anmeldung listet der Status die freigegebenen Chatmodelle.
+      - id: ohne-anmeldung
+        kind: regel
+        text: Ohne Anmeldung ist das Gateway als deaktiviert gemeldet, die Modelllisten sind leer.
+      - id: cloud-gefiltert
+        kind: regel
+        text: Ein Modellname mit „cloud“ erscheint nicht in der Liste.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "GatewayStatusTest::test_status_lists_allowed_models"
+        covers: [modelle-gelistet]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "GatewayStatusTest::test_without_login_reports_disabled"
+        covers: [ohne-anmeldung]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "GatewayStatusTest::test_cloud_model_filtered"
+        covers: [cloud-gefiltert]
+
+  - id: intelligenz.hintergrund
+    title: KI-Anfragen im Hintergrund
+    group: intelligenz.gateway
+    summary: Führt eine KI-Anfrage im Hintergrund-Worker aus und liefert das Ergebnis per Ticket.
+    description: |
+      Mit aktiviertem Worker antwortet der Server sofort mit einer Ticket-ID; der Status (running,
+      succeeded, failed) wird abgefragt. Es läuft immer nur ein Auftrag.
+    usage:
+      - channel: api
+        text: "`POST /api/hardening/ai` → Ticket; `GET /api/hardening/ai?id=…`."
+    rules:
+      - Ohne Anmeldung oder Worker wird abgelehnt (`403`).
+      - Läuft bereits ein Auftrag, wird abgelehnt (`409`).
+      - Unbekannte oder abgelaufene Tickets liefern keinen Inhalt (`404`).
+      - Es werden höchstens 16 Ergebnisse vorgehalten.
+    dependsOn: [intelligenz.rag-chat]
+    technical:
+      components: [FORGE_Hardened.py, intelligence_gateway.py]
+      endpoints: ["POST /api/hardening/ai", "GET /api/hardening/ai"]
+      notes: ["Umgebungsvariable `FORGE_BACKGROUND_ENABLE=1`; keine automatische Wiederholung."]
+    acceptance:
+      - id: ticket
+        kind: effekt
+        text: Eine Anfrage liefert ein Ticket mit Status running; nach Abschluss liefert die Abfrage succeeded mit Antwort.
+      - id: ohne-worker
+        kind: regel
+        text: Ohne aktivierten Worker wird die Anfrage abgelehnt.
+        code: "403"
+      - id: beschaeftigt
+        kind: regel
+        text: Eine zweite Anfrage während eines laufenden Auftrags wird abgelehnt.
+        code: "409"
+      - id: unbekannt
+        kind: regel
+        text: Ein unbekanntes Ticket liefert kein Ergebnis.
+        code: "404"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "BackgroundTest::test_ticket_then_result"
+        covers: [ticket]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "BackgroundTest::test_without_worker_rejected_403"
+        covers: [ohne-worker]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "BackgroundTest::test_second_request_while_busy_rejected_409"
+        covers: [beschaeftigt]
+      - kind: integration
+        file: tests/integration/test_ai_agents.py
+        test: "BackgroundTest::test_unknown_ticket_404"
+        covers: [unbekannt]

@@ -1,0 +1,5 @@
+{
+  "port": 1880,
+  "tables": {},
+  "flows": {"ping": "/forge/ping"}
+}

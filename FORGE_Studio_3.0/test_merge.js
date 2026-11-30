@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const fs=require('fs');const vm=require('vm');const ctx={structuredClone};vm.createContext(ctx);vm.runInContext(fs.readFileSync('sync-core.js','utf8')+'\nthis.merge=mergeWorkspace;this.eq=syncEqual;',ctx);const {merge,eq}=ctx;
+const base={format:'forge-studio',version:1,revision:4,settings:{theme:'dark'},apps:[{id:'a',name:'App',tables:[{id:'t',name:'Table',fields:[{id:'f',name:'Text',type:'text'},{id:'g',name:'Text2',type:'text'}],records:[{id:'r',values:{f:'a',g:'b'}},{id:'s',values:{f:'c'}}]}]}]};const copies=()=>[structuredClone(base),structuredClone(base)];const t=x=>x.apps[0].tables[0];let l,r,z;
+[l,r]=copies();t(l).records[0].values.f='local';t(r).records[1].values.f='remote';r.revision++;z=merge(base,l,r);assert.equal(z.conflicts.length,0);assert.equal(t(z.merged).records[0].values.f,'local');assert.equal(t(z.merged).records[1].values.f,'remote');
+[l,r]=copies();t(l).records[0].values.f='local';t(r).records[0].values.g='remote';z=merge(base,l,r);assert.equal(z.conflicts.length,0);assert.equal(t(z.merged).records[0].values.g,'remote');
+[l,r]=copies();t(l).records[0].values.f='local';t(r).records[0].values.f='remote';t(r).records[1].values.f='independent';z=merge(base,l,r);assert.equal(z.conflicts.length,1);z=merge(base,l,r,'local');assert.equal(t(z.merged).records[0].values.f,'local');assert.equal(t(z.merged).records[1].values.f,'independent');assert.equal(t(merge(base,l,r,'remote').merged).records[0].values.f,'remote');
+[l,r]=copies();t(l).records.shift();t(r).records[0].values.f='remote';assert.equal(merge(base,l,r).conflicts.length,1);
+[l,r]=copies();t(l).records.push({id:'newl',values:{f:'l'}});t(r).records.push({id:'newr',values:{f:'r'}});z=merge(base,l,r);assert.equal(z.conflicts.length,0);assert.equal(t(z.merged).records.length,4);
+[l,r]=copies();t(l).fields.shift();for(const rec of t(l).records)delete rec.values.f;t(r).records[0].values.f='remote';assert.equal(merge(base,l,r).conflicts.length,1);
+[l,r]=copies();r.revision=0;assert.equal(merge(base,l,r).conflicts.length,1);assert.equal(merge(null,l,r).conflicts.length,0);assert.equal(merge(base,l,null).conflicts.length,1);
+console.log('PASS: independent records/cells, simultaneous edits, explicit resolution, delete/edit, concurrent inserts, schema conflict, rollback');

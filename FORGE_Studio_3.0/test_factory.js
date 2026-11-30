@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),F=require('./factory-engine');
+const t={id:'t',name:'Source',fields:[{id:'status',name:'Status',type:'select',options:['Open','Done']},{id:'due',name:'Due',type:'date'}],records:[{id:'r',values:{status:'Open',due:'2026-01-01'}}]},d={id:'d',name:'Dest',fields:[{id:'title',name:'Title',type:'text',required:true}],records:[]};
+const w={id:'w',name:'Rule',enabled:true,trigger:'manual',op:'due',tableId:'t',conditionField:'due',conditionValue:null,action:'create',target:'d',values:{title:'Reminder'}};
+const s={apps:[{id:'a',tables:[t,d]}],workflows:[w]};const clone=structuredClone;
+let n=clone(s);assert.deepEqual(F.run(s,n,{manual:'w',today:'2026-02-01'}),{matched:1,changed:1});assert.equal(n.apps[0].tables[1].records[0].values.title,'Reminder');assert.equal(F.run(n,n,{manual:'w',today:'2026-02-01'}).changed,0);assert.equal(F.run(s,clone(s),{manual:'w',today:'2025-12-01'}).changed,0);
+let a=clone(s);a.workflows[0]={...w,trigger:'update',action:'set',target:'t',op:'eq',conditionField:'status',conditionValue:'Open',values:{status:'Done'}};n=clone(a);n.apps[0].tables[0].records[0].values.due='2026-02-02';assert.equal(F.run(a,n).changed,1);assert.equal(n.apps[0].tables[0].records[0].values.status,'Done');assert.equal(F.run(a,clone(a)).changed,0);
+let c=clone(s);c.workflows[0].trigger='create';n=clone(c);n.apps[0].tables[0].records.push({id:'new',values:{due:'2026-01-01'}});assert.equal(F.run(c,n,{today:'2026-02-01'}).changed,1);assert.equal(n.apps[0].tables[1].records.length,1);
+for(const change of [w=>w.action='eval',w=>w.target='nope',w=>w.values={title:123},w=>w.values={bad:'x'},w=>w.values={},w=>w.op='exec']){n=clone(s);change(n.workflows[0]);assert.throws(()=>F.validate(n))}
+n=clone(s);n.apps[0].id='forge:leadership:v1';assert.throws(()=>F.validate(n));n=clone(s);assert.throws(()=>F.run(s,n,{manual:'w',today:'2026-02-01',limit:0}));assert.equal(n.apps[0].tables[1].records.length,0);
+n=clone(a);n.workflows.push({...a.workflows[0],id:'w2',values:{status:'Open'}});let old=clone(n);n.apps[0].tables[0].records[0].values.due='2026-02-03';assert.throws(()=>F.run(old,n),/Widersprüchliche/);
+console.log('PASS manual/due, create/update, idempotent creation, typed values, invalid operations, protected tables, limit, conflicting actions');

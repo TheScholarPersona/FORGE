@@ -1,0 +1,234 @@
+[
+  {
+    "id": "f01ab00000000001",
+    "type": "tab",
+    "label": "FORGE • Integration",
+    "disabled": false,
+    "info": "FORGE API via Bearer token. Ping replies immediately. Configure env variables before deploy."
+  },
+  {
+    "id": "f01a01",
+    "type": "inject",
+    "z": "f01ab00000000001",
+    "name": "Katalog lesen",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "f01a02"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "f01a02",
+    "type": "function",
+    "z": "f01ab00000000001",
+    "name": "API Anfrage vorbereiten",
+    "x": 370,
+    "y": 80,
+    "wires": [
+      [
+        "f01a03"
+      ]
+    ],
+    "func": "const base=env.get('FORGE_BASE_URL'); const token=env.get('FORGE_API_TOKEN'); if(!base||!token){node.error('FORGE_BASE_URL / FORGE_API_TOKEN fehlen');return null;} msg.url=base.replace(/\\/$/,'')+'/api/nodered/catalog'; msg.method='GET'; msg.headers={Authorization:'Bearer '+token}; delete msg.payload; return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f01a03",
+    "type": "http request",
+    "z": "f01ab00000000001",
+    "name": "FORGE API",
+    "x": 610,
+    "y": 80,
+    "wires": [
+      [
+        "f01a04"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": []
+  },
+  {
+    "id": "f01a04",
+    "type": "debug",
+    "z": "f01ab00000000001",
+    "name": "Katalog (nur payload)",
+    "x": 850,
+    "y": 80,
+    "wires": [],
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "f01b01",
+    "type": "http in",
+    "z": "f01ab00000000001",
+    "name": "POST /forge/ping",
+    "x": 130,
+    "y": 180,
+    "wires": [
+      [
+        "f01b02"
+      ]
+    ],
+    "url": "/forge/ping",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "f01b02",
+    "type": "function",
+    "z": "f01ab00000000001",
+    "name": "Token prüfen + antworten",
+    "x": 400,
+    "y": 180,
+    "wires": [
+      [
+        "f01b03"
+      ]
+    ],
+    "func": "const expected=env.get('FORGE_FLOW_TOKEN'); const supplied=msg.req.headers.authorization; if(!expected || supplied!=='Bearer '+expected){msg.statusCode=403;msg.payload={error:'Forbidden'};return msg;} msg.statusCode=200;msg.payload={ok:true,message:'Node-RED hat den Flow empfangen'};return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f01b03",
+    "type": "http response",
+    "z": "f01ab00000000001",
+    "name": "Antwort",
+    "x": 650,
+    "y": 180,
+    "wires": [],
+    "statusCode": "",
+    "headers": {}
+  },
+  {
+    "id": "f01c01",
+    "type": "inject",
+    "z": "f01ab00000000001",
+    "name": "Datensätze lesen",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "f01c02"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "f01c02",
+    "type": "function",
+    "z": "f01ab00000000001",
+    "name": "Tabellen-ID aus Umgebung",
+    "x": 390,
+    "y": 280,
+    "wires": [
+      [
+        "f01c03"
+      ]
+    ],
+    "func": "const base=env.get('FORGE_BASE_URL'), token=env.get('FORGE_API_TOKEN'), table=env.get('FORGE_TABLE_ID'); if(!base||!token||!table){node.error('FORGE_BASE_URL / FORGE_API_TOKEN / FORGE_TABLE_ID fehlen');return null;} msg.url=base.replace(/\\/$/,'')+'/api/nodered/records?table='+encodeURIComponent(table)+'&limit=50';msg.method='GET';msg.headers={Authorization:'Bearer '+token};delete msg.payload;return msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f01c03",
+    "type": "http request",
+    "z": "f01ab00000000001",
+    "name": "FORGE Daten",
+    "x": 630,
+    "y": 280,
+    "wires": [
+      [
+        "f01c04"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": []
+  },
+  {
+    "id": "f01c04",
+    "type": "debug",
+    "z": "f01ab00000000001",
+    "name": "Datensätze (nur payload)",
+    "x": 850,
+    "y": 280,
+    "wires": [],
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto"
+  }
+]

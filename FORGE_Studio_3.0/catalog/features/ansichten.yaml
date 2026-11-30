@@ -1,0 +1,233 @@
+area: ansichten
+features:
+
+  - id: ansichten.sechs-darstellungen
+    title: Datensätze in sechs Darstellungen
+    group: ansichten.views
+    summary: Zeigt eine Tabelle als Tabelle, Kanban, Kalender, Galerie, Timeline oder Graph.
+    description: |
+      Titel, Gruppierung, Datum, optionales Ende, Referenzfeld, Sortierung und sichtbare Felder
+      sind wählbar. Die Suche wirkt auf alle Darstellungen. Ein Klick auf einen Titel öffnet
+      denselben Datensatz im Formular, ohne Kopien anzulegen.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Ansichtendesigner“ → Datenquelle wählen → Darstellung wechseln → „Konfigurieren“."
+    rules:
+      - Kalender zeigt einen Monat, Timeline drei Monate; ungültige Datumswerte werden gezählt, aber nicht platziert.
+      - Leadership-Register sind hier nur lesbar.
+    dependsOn: [anwendungen.datensaetze]
+    technical:
+      components: [view-designer.js, view-designer.css]
+      uiRoutes: [views]
+    acceptance:
+      - id: kalender-platziert
+        kind: effekt
+        text: Ein Datensatz mit Datum im aktuellen Monat erscheint im Kalender am richtigen Tag.
+      - id: suche-alle
+        kind: effekt
+        text: Ein Suchbegriff blendet in jeder Darstellung Datensätze ohne Treffer aus.
+      - id: ungueltiges-datum
+        kind: regel
+        text: Ein Datensatz mit ungültigem Datum wird gezählt, aber nicht auf der Zeitachse gezeigt.
+    evidence:
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Datensatz mit Datum im aktuellen Monat erscheint im Kalender am richtigen Tag"
+        covers: [kalender-platziert]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Suchbegriff blendet in jeder Darstellung Datensätze ohne Treffer aus"
+        covers: [suche-alle]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Datensatz mit ungültigem Datum wird gezählt, aber nicht auf der Zeitachse gezeigt"
+        covers: [ungueltiges-datum]
+
+  - id: ansichten.ansicht-speichern
+    title: Ansicht speichern
+    group: ansichten.views
+    summary: Speichert eine konfigurierte Ansicht unter einem Namen im gemeinsamen Workspace.
+    description: |
+      Gespeicherte Ansichten werden synchronisiert und lassen sich später ändern, erneut
+      speichern oder löschen. Sie können in Dashboards eingebettet werden.
+    usage:
+      - channel: web
+        text: "Im Ansichtendesigner „Ansicht speichern“; Auswahl im Dropdown."
+    rules:
+      - Höchstens 1.000 gespeicherte Ansichten; der Server lehnt ungültige Definitionen ab (`400`).
+    dependsOn: [ansichten.sechs-darstellungen]
+    technical:
+      components: [view-designer.js, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [views]
+      notes: ["Workspace-Liste `views`, gespeichert in `forge_meta`."]
+    acceptance:
+      - id: wieder-geoeffnet
+        kind: effekt
+        text: Eine gespeicherte Kanban-Ansicht öffnet sich nach dem Neuladen mit derselben Gruppierung.
+      - id: ungueltige-definition
+        kind: regel
+        text: Eine Ansicht mit unbekannter Darstellungsart wird vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_view_with_unknown_kind_rejected_400"
+        covers: [ungueltige-definition]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Gespeicherte Kanban-Ansicht öffnet sich nach dem Neuladen mit derselben Gruppierung"
+        covers: [wieder-geoeffnet]
+
+  - id: ansichten.kanban-verschieben
+    title: Kanban-Karten verschieben
+    group: ansichten.views
+    summary: Ändert den Gruppenwert eines Datensatzes durch Ziehen einer Karte in eine andere Spalte.
+    description: |
+      Gruppiert wird nach Auswahl-, Ja/Nein-, Text- oder Referenzfeld. Auf Touchgeräten gibt es
+      einen Dialog „Verschieben“ statt Ziehen.
+    usage:
+      - channel: web
+        text: Karte ziehen oder „Verschieben“ wählen.
+    rules:
+      - In eingebetteten Dashboard-Kanbans sind Karten nicht verschiebbar.
+    dependsOn: [ansichten.sechs-darstellungen]
+    technical:
+      components: [view-designer.js]
+      uiRoutes: [views]
+    acceptance:
+      - id: wert-geaendert
+        kind: effekt
+        text: Nach dem Verschieben von „Offen“ nach „Erledigt“ hat der Datensatz im Gruppenfeld den Wert „Erledigt“.
+    evidence:
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Nach dem Verschieben von Offen nach Erledigt hat der Datensatz den Status Erledigt"
+        covers: [wert-geaendert]
+
+  - id: ansichten.dashboard-seiten
+    title: Eigene Dashboard-Seiten
+    group: ansichten.dashboards
+    summary: Legt eigene Seiten an, ordnet Widgets im Raster und blendet Seiten in der Navigation ein.
+    description: |
+      Im Layout-Modus werden Widgets hinzugefügt, verschoben und in der Breite (3/4/6/8/12 von
+      12 Spalten) gewählt. Das Löschen eines Widgets oder einer Seite löscht keine Quelldaten.
+    usage:
+      - channel: web
+        text: "Navigation „Eigene Seiten“ → neue Seite → „Seite bearbeiten“ → „Widget hinzufügen“ → „Fertig“."
+    rules:
+      - Höchstens 100 Seiten und 60 Widgets je Seite (`400`).
+    dependsOn: []
+    technical:
+      components: [dashboard-designer.js, dashboard-designer.css, FORGE_Server.py]
+      endpoints: ["POST /api/workspace", "POST /api/sync"]
+      uiRoutes: [dashboards]
+      notes: ["Workspace-Liste `dashboards`, gespeichert in `forge_meta`."]
+    acceptance:
+      - id: seite-in-navigation
+        kind: effekt
+        text: Eine neue Seite mit aktivierter Navigation erscheint in der Seitenleiste und behält ihre Widgets nach dem Neuladen.
+      - id: widgetlimit
+        kind: regel
+        text: Eine Seite mit mehr als 60 Widgets wird vom Server abgelehnt.
+        code: "400"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_validation.py
+        test: "ValidationTest::test_dashboard_with_61_widgets_rejected_400"
+        covers: [widgetlimit]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Neue Seite mit Navigation erscheint in der Seitenleiste und behält ihre Widgets nach dem Neuladen"
+        covers: [seite-in-navigation]
+
+  - id: ansichten.kennzahlen-diagramme
+    title: Kennzahlen und Diagramme
+    group: ansichten.dashboards
+    summary: Berechnet COUNT, SUM, AVG, MIN und MAX als Kennzahl, Balken-, Linien- oder Kreisdiagramm.
+    description: |
+      Diagramme gruppieren nach einem Feld. Datumsgruppen stehen in Linien chronologisch. Leere
+      oder fehlerhafte Werte werden übersprungen und als Hinweis angezeigt.
+    usage:
+      - channel: web
+        text: Widget-Typ Kennzahl, Balken, Linie oder Kreis wählen.
+    rules:
+      - Balken und Linien zeigen höchstens 30 Gruppen.
+    dependsOn: [ansichten.dashboard-seiten]
+    technical:
+      components: [dashboard-designer.js]
+      uiRoutes: [dashboards]
+    acceptance:
+      - id: summe
+        kind: effekt
+        text: Eine SUM-Kennzahl über die Werte 10, 20 und einen leeren Wert zeigt 30 und weist auf einen übersprungenen Wert hin.
+      - id: gruppenlimit
+        kind: regel
+        text: Bei 40 Gruppen zeigt ein Balkendiagramm 30 Gruppen.
+    evidence:
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "SUM über 10, 20 und einen leeren Wert zeigt 30 und weist auf den übersprungenen Wert hin"
+        covers: [summe]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Balkendiagramm mit 40 Gruppen zeigt 30 Gruppen"
+        covers: [gruppenlimit]
+
+  - id: ansichten.widget-formular-text
+    title: Formular-, Ansichts- und Text-Widgets
+    group: ansichten.dashboards
+    summary: Bettet Eingabeformulare, gespeicherte Ansichten und Hinweistexte in eine Seite ein.
+    description: |
+      Das Formular schreibt direkt in die Quelltabelle und beachtet Pflichtfelder. Eingebettete
+      Ansichten öffnen Datensatzdetails.
+    usage:
+      - channel: web
+        text: Widget-Typ Formular, Ansicht oder Text wählen.
+    rules:
+      - Ein Formular-Widget auf einem geschützten Leadership-Register führt in das Fachmodul.
+    dependsOn: [ansichten.dashboard-seiten, ansichten.ansicht-speichern]
+    technical:
+      components: [dashboard-designer.js]
+      uiRoutes: [dashboards]
+    acceptance:
+      - id: formular-speichert
+        kind: effekt
+        text: Ein im Formular-Widget gespeicherter Datensatz erscheint danach in der Quelltabelle.
+      - id: leadership-ausgeschlossen
+        kind: regel
+        text: Ein Formular-Widget auf einem Leadership-Register öffnet kein generisches Formular, sondern das Fachmodul.
+    evidence:
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Formular-Widget speichert einen Datensatz in die Quelltabelle"
+        covers: [formular-speichert]
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Formular-Widget auf einem Leadership-Register öffnet das Fachmodul statt eines Formulars"
+        covers: [leadership-ausgeschlossen]
+
+  - id: ansichten.dashboard-filter
+    title: Seitenweite Suche und Feldfilter
+    group: ansichten.dashboards
+    summary: Filtert alle Daten-Widgets einer Seite nach einem Suchbegriff und optional einem exakten Feldwert.
+    description: |
+      Der Feldfilter wirkt nur auf Widgets derselben Quelltabelle. Formular- und Text-Widgets bleiben ungefiltert.
+    usage:
+      - channel: web
+        text: Suchfeld oben auf der Seite; Standardfilter in den Seiteneinstellungen.
+    rules:
+      - Kein Durchgriff über Beziehungen.
+    dependsOn: [ansichten.dashboard-seiten]
+    technical:
+      components: [dashboard-designer.js]
+      uiRoutes: [dashboards]
+    acceptance:
+      - id: kpi-gefiltert
+        kind: effekt
+        text: Mit Feldfilter Status gleich „Aktiv“ zählt eine COUNT-Kennzahl nur aktive Datensätze.
+    evidence:
+      - kind: e2e
+        file: tests/browser/views-dashboards.test.js
+        test: "Mit Feldfilter Status gleich Offen zählt eine COUNT-Kennzahl nur offene Datensätze"
+        covers: [kpi-gefiltert]

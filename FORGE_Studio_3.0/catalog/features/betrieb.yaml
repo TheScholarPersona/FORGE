@@ -1,0 +1,211 @@
+area: betrieb
+features:
+  - id: betrieb.server-starten
+    title: Server starten
+    group: betrieb.server
+    summary: Startet FORGE auf dem Mac und öffnet die Oberfläche unter http://127.0.0.1:8765.
+    description: |
+      Empfohlen ist der gehärtete Server mit Anmeldung. Port und automatisches Öffnen des Browsers sind
+      wählbar. Pro Ordner läuft nur ein gehärteter Prozess.
+    usage:
+      - channel: cli
+        text: "`python3 FORGE_Hardened.py --auth` (optional `--port`, `--no-browser`)."
+      - channel: web
+        text: "http://127.0.0.1:8765/?mode=sqlite öffnen."
+    rules:
+      - Ein zweiter gehärteter Prozess im selben Ordner startet nicht.
+      - Mit `python -O` verweigert der gehärtete Server den Start, weil sonst Prüfungen entfielen.
+      - Unsichere Geheimnis-Dateien (Symlinks) brechen den Start ab.
+    dependsOn: []
+    technical:
+      components: [FORGE_Hardened.py, FORGE_Server.py, FORGE_NodeRED.py]
+      endpoints: ["GET /"]
+      commands: ["server:--auth", "server:--port", "server:--no-browser"]
+      notes: ["Sperrdatei `.forge-server.lock`; alte Starter `FORGE_Server.py` und `FORGE_NodeRED.py` bleiben als Kompatibilitätsvarianten."]
+    acceptance:
+      - id: oberflaeche
+        kind: effekt
+        text: Nach dem Start liefert die Startadresse mit Anmeldung die FORGE-Oberfläche.
+      - id: zweiter-prozess
+        kind: regel
+        text: Ein zweiter Start im selben Ordner bricht ab, während der erste läuft.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "StartTest::test_start_page_served_with_login"
+        covers: [oberflaeche]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "StartTest::test_second_process_in_same_folder_aborts"
+        covers: [zweiter-prozess]
+
+  - id: betrieb.migration
+    title: Datenbank beim Start prüfen und migrieren
+    group: betrieb.server
+    summary: Prüft die vorhandene SQLite-Datei, sichert sie und ergänzt das Schema auf Version 29.
+    description: |
+      Die Migration ist additiv. Vorher entsteht eine Sicherung. Fremde Datenbanken werden nicht übernommen.
+    usage:
+      - channel: cli
+        text: Automatisch beim Start von `FORGE_Hardened.py`.
+    rules:
+      - Unbekannte Schemaversionen und fremde Datenbanken brechen den Start ab.
+      - Kein automatisches Downgrade.
+    dependsOn: [betrieb.server-starten]
+    technical:
+      components: [platform_hardening.py, FORGE_Hardened.py]
+      notes: ["`PRAGMA user_version=29`, drei zusätzliche Indizes."]
+    acceptance:
+      - id: migriert
+        kind: effekt
+        text: Eine unversionierte FORGE-Datenbank hat nach dem Start user_version 29, und eine Sicherung liegt in `Backups/`.
+      - id: fremde-db
+        kind: regel
+        text: Eine SQLite-Datei mit fremden Tabellen wird nicht initialisiert.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "MigrationTest::test_unversioned_db_migrated_and_backed_up"
+        covers: [migriert]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "MigrationTest::test_foreign_db_not_initialised"
+        covers: [fremde-db]
+
+  - id: betrieb.auto-backup
+    title: Automatische Sicherung vor jedem Schreiben
+    group: betrieb.sicherung
+    summary: Legt vor jeder Änderung einen geprüften SQLite-Snapshot an und behält die letzten 20.
+    description: |
+      Mit Backup-Schlüssel werden die Snapshots AES-256-GCM-verschlüsselt, im SQLCipher-Modus als
+      SQLCipher-Datei geschrieben. Ein Klartext-Ausweichweg existiert dann nicht.
+    usage:
+      - channel: cli
+        text: Automatisch; optional `FORGE_BACKUP_KEY_FILE=/pfad/backup.key` beim Start setzen.
+    rules:
+      - Es bleiben höchstens 20 Sicherungen je Format.
+      - Liegen verschlüsselte Sicherungen vor, startet der Server nicht ohne Schlüssel.
+    dependsOn: [betrieb.server-starten]
+    technical:
+      components: [FORGE_Server.py, FORGE_Hardened.py, platform_hardening.py]
+      notes: ["Ordner `Backups/`, Dateien `FORGE_*.sqlite`, `.forgebackup`, `.sqlcipher`, Rechte 0600."]
+    acceptance:
+      - id: snapshot
+        kind: effekt
+        text: Nach einer Änderung liegt eine neue Sicherung vor, die den Stand vor der Änderung enthält.
+      - id: rotation
+        kind: regel
+        text: Nach 21 Änderungen liegen genau 20 Sicherungen vor.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "AutoBackupTest::test_backup_contains_previous_state"
+        covers: [snapshot]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "AutoBackupTest::test_only_twenty_backups_kept"
+        covers: [rotation]
+
+  - id: betrieb.system-health
+    title: System Health
+    group: betrieb.server
+    summary: Zeigt den lokalen Speicherstatus und auf Wunsch die Serverdiagnose mit Integrität, Backups und Worker.
+    description: |
+      Der Servercheck wird ausdrücklich gestartet und meldet Release, Integrität, Schema, Revision,
+      Datenbankgröße, Zahl der Sicherungen, Verschlüsselung sowie den Zustand von Worker, KI und Agenten.
+    usage:
+      - channel: web
+        text: "Seitenleiste „System Health“ → „Server prüfen“."
+      - channel: api
+        text: "`GET /api/hardening/health`."
+    rules:
+      - Nur mit Server-Anmeldung (`401`).
+    dependsOn: [betrieb.server-starten]
+    technical:
+      components: [health-center.js, FORGE_Hardened.py, platform_hardening.py]
+      endpoints: ["GET /api/hardening/health"]
+      uiRoutes: [health]
+    acceptance:
+      - id: diagnose
+        kind: effekt
+        text: Der Servercheck meldet release 3.0, integrity ok und die aktuelle Revision.
+      - id: ohne-anmeldung
+        kind: regel
+        text: Ohne Anmeldung liefert der Endpunkt keine Diagnose.
+        code: "401"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "HealthTest::test_health_reports_release_and_revision"
+        covers: [diagnose]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "HealthTest::test_without_login_rejected_401"
+        covers: [ohne-anmeldung]
+
+  - id: betrieb.release-pruefung
+    title: Release prüfen und bereitstellen
+    group: betrieb.release
+    summary: Vergleicht alle Paketdateien mit dem Prüfsummenmanifest und entpackt ein geprüftes ZIP in einen neuen Ordner.
+    description: |
+      `release-check` prüft den Ordner gegen `RELEASE_MANIFEST.json`. `release-stage` prüft ein ZIP gegen
+      eine separat erhaltene SHA-256-Prüfsumme und entpackt es, ohne es zu aktivieren. Das Manifest ist nicht signiert.
+    usage:
+      - channel: cli
+        text: "`python3 platform_hardening.py release-check`; `python3 platform_hardening.py release-stage paket.zip ziel --sha256 <Prüfsumme>`."
+    rules:
+      - Bei Abweichungen endet release-check mit Fehlercode.
+      - release-stage löscht den Zielordner wieder, wenn die Prüfung fehlschlägt.
+    dependsOn: []
+    technical:
+      components: [platform_hardening.py, RELEASE_MANIFEST.json]
+      commands: ["platform_hardening:release-check", "platform_hardening:release-stage"]
+    acceptance:
+      - id: unveraendert
+        kind: effekt
+        text: Für ein unverändertes Paket meldet release-check alle Dateien geprüft und keine Abweichungen.
+      - id: geaendert
+        kind: regel
+        text: Nach Änderung einer Paketdatei meldet release-check diese Datei als Abweichung.
+    evidence:
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "ReleaseCheckTest::test_unchanged_package_has_no_mismatch"
+        covers: [unveraendert]
+      - kind: integration
+        file: tests/integration/test_operations.py
+        test: "ReleaseCheckTest::test_changed_file_reported"
+        covers: [geaendert]
+
+  - id: betrieb.sicherungspunkte
+    title: Lokale Sicherungspunkte im Browser
+    group: betrieb.sicherung
+    summary: Hält bis zu fünf bewusst erstellte Sicherungspunkte des Workspace im Browser vor.
+    description: |
+      Sicherungspunkte entstehen nur aus einem bestätigten Stand und werden über den bestätigten
+      JSON-Import wiederhergestellt. Sie ersetzen kein externes Backup.
+    usage:
+      - channel: web
+        text: "Knowledge Center → „Sicherungspunkt erstellen“ / „Sicherungspunkte anzeigen“."
+    rules:
+      - Höchstens fünf Sicherungspunkte; der älteste wird verdrängt.
+    dependsOn: [synchronisation.primaerspeicher]
+    technical:
+      components: [knowledge-center.js, FORGE_Studio_1.0.html]
+      uiRoutes: [knowledge]
+    acceptance:
+      - id: erstellt
+        kind: effekt
+        text: Ein erstellter Sicherungspunkt erscheint in der Liste und lässt sich als JSON exportieren.
+      - id: hoechstens-fuenf
+        kind: regel
+        text: Nach dem sechsten Sicherungspunkt enthält die Liste fünf Einträge ohne den ältesten.
+    evidence:
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Erstellter Sicherungspunkt erscheint in der Liste und lässt sich als JSON exportieren"
+        covers: [erstellt]
+      - kind: e2e
+        file: tests/browser/workspace-tools.test.js
+        test: "Nach dem sechsten Sicherungspunkt enthält die Liste fünf Einträge ohne den ältesten"
+        covers: [hoechstens-fuenf]

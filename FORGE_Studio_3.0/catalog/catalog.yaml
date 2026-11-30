@@ -1,0 +1,263 @@
+# FORGE Studio 3.0 – Feature-Katalog: Bereiche, Gruppen, Zuständigkeiten
+# Einzige Quelle der Wahrheit. Ansicht, JSON und Statistik erzeugt
+# `python3 -m feature_catalog build` (Aufruf siehe docs/feature-katalog.md).
+schemaVersion: 1
+title: FORGE Studio 3.0
+channels:
+  - { id: web, title: Web-Oberfläche }
+  - { id: api, title: HTTP-API für FORGE-Clients }
+  - { id: nodered, title: Node-RED-Schnittstelle }
+  - { id: cli, title: Kommandozeile }
+  - { id: apple, title: Apple-App }
+  - { id: entwicklung, title: Entwicklung }
+roles:
+  - { id: nutzer, title: "Nutzer (Browser-Anmeldung)" }
+  - { id: automation, title: "Automation (Node-RED-Token)" }
+  - { id: betrieb, title: "Betrieb (Kommandozeile)" }
+# Ebenen ordnen die Bereiche in der Capability Map (von oben nach unten).
+layers:
+  - { id: einstieg, title: Einstieg, summary: "Wo Nutzer ankommen, suchen und einrichten." }
+  - { id: fachlich, title: Fachanwendungen, summary: Eigene Anwendungen bauen und mit Daten und Dokumenten arbeiten. }
+  - { id: wissen-ki, title: Wissen und KI, summary: "Wissen verknüpfen, Fragen beantworten, Aufträge ausführen." }
+  - { id: integration, title: Integration und Geräte, summary: Node-RED-Automationen und die Apple-App. }
+  - { id: plattform, title: Plattform, summary: "Speichern, synchronisieren, schützen und betreiben." }
+  - { id: entwicklung, title: Entwicklung, summary: Werkzeuge für das Entwicklungsteam. }
+areas:
+  - id: nexus
+    title: Nexus und Startseite
+    summary: Einstieg mit Arbeitsbereichen, Suche über alle Module, Cockpit, Vorlagen und Einrichtung.
+    layer: einstieg
+    status: katalogisiert
+    owns:
+      uiRoutes: [home, studio, search, market, onboard]
+    groups:
+      - id: nexus.start
+        title: Startseite und Cockpit
+        summary: Überblick über alle Arbeitsbereiche und Projektkennzahlen.
+      - id: nexus.suche
+        title: Universal Search
+        summary: Lokale Suche über Datensätze, Dokumente und Wiki.
+      - id: nexus.einrichtung
+        title: Vorlagen und Einrichtung
+        summary: App-Vorlagen installieren und die Einrichtung begleiten.
+
+  - id: anwendungen
+    title: Anwendungen und Datenmodell
+    summary: Eigene Anwendungen mit Tabellen, Feldern, Datensätzen und Beziehungen bauen und austauschen.
+    layer: fachlich
+    status: offen
+    owns:
+      endpoints: [/api/inspect, /api/database]
+      uiRoutes: [app, graph]
+    groups:
+      - id: anwendungen.datenmodell
+        title: Datenmodell
+        summary: Anwendungen, Tabellen, Felder und Beziehungen.
+      - id: anwendungen.datensaetze
+        title: Datensätze
+        summary: Werte erfassen, bearbeiten und löschen.
+      - id: anwendungen.austausch
+        title: Import und Export
+        summary: JSON, CSV, SQLite und portable HTML.
+
+  - id: ansichten
+    title: Ansichten und Dashboards
+    summary: Datensätze in sechs Darstellungen ansehen und eigene Seiten mit Widgets bauen.
+    layer: fachlich
+    status: offen
+    owns:
+      uiRoutes: [views, dashboards]
+    groups:
+      - id: ansichten.views
+        title: Universal View Designer
+        summary: Tabelle, Kanban, Kalender, Galerie, Timeline und Graph.
+      - id: ansichten.dashboards
+        title: Dashboard-Designer
+        summary: Eigene Seiten mit Kennzahlen, Diagrammen, Formularen und Text.
+
+  - id: automatisierung
+    title: Formeln und Application Factory
+    summary: Berechnete Felder, deklarative Workflows und App-Bausteine zum Weitergeben.
+    layer: fachlich
+    status: offen
+    owns:
+      uiRoutes: [factory]
+    groups:
+      - id: automatisierung.formeln
+        title: Formel-Engine
+        summary: Berechnete Felder mit begrenzter Formelsprache.
+      - id: automatisierung.factory
+        title: Application Factory
+        summary: Workflows, Blueprints, Module und eigenständige HTML-Apps.
+
+  - id: leadership
+    title: Project Leadership OS
+    summary: Eingebettetes Fachmodul für Projekte, Aufgaben, Risiken und Entscheidungen.
+    layer: fachlich
+    status: offen
+    owns:
+      uiRoutes: [leadership]
+    groups:
+      - id: leadership.fachmodul
+        title: Fachmodul
+        summary: Originaloberfläche mit 20 geschützten Registern.
+
+  - id: dokumente
+    title: Dokumententresor
+    summary: Dateien verschlüsselt ablegen, versionieren, verknüpfen und zwischen Geräten abgleichen.
+    layer: fachlich
+    status: katalogisiert
+    owns:
+      endpoints: [/api/documents]
+      uiRoutes: [documents]
+    groups:
+      - id: dokumente.tresor
+        title: Tresor und Dateien
+        summary: Dateitresor öffnen, Dokumente und Versionen verwalten.
+      - id: dokumente.abgleich
+        title: Abgleich und Sicherung
+        summary: Dateien mit dem Server abgleichen und separat sichern.
+
+  - id: wissen
+    title: Wissen (Mind und Knowledge Center)
+    summary: Wissensgraph, Wiki, Zeitleiste, Kontextexport und semantische Suche.
+    layer: wissen-ki
+    status: offen
+    owns:
+      uiRoutes: [mind, knowledge]
+    groups:
+      - id: wissen.mind
+        title: FORGE Mind
+        summary: Suche, Graph, Wiki, Timeline und RAG-Kontext.
+      - id: wissen.knowledge
+        title: Knowledge Center
+        summary: Feldwertsuche und Übergabe als Markdown.
+
+  - id: intelligenz
+    title: FORGE Intelligence
+    summary: Optionale lokale KI über Ollama mit geprüften Quellen und ausdrücklicher Freigabe.
+    layer: wissen-ki
+    status: offen
+    owns:
+      endpoints: [/api/ai, /api/hardening/ai]
+      uiRoutes: [intelligence]
+    groups:
+      - id: intelligenz.chat
+        title: KI-Chat und Assistenten
+        summary: Fragen mit Quellen beantworten lassen.
+      - id: intelligenz.gateway
+        title: Gateway und Embeddings
+        summary: Modellstatus, Vektoren und Hintergrundausführung.
+
+  - id: agenten
+    title: FORGE Agents
+    summary: Mehrstufige Aufträge mit einzeln genehmigten Schritten an KI oder Node-RED.
+    layer: wissen-ki
+    status: katalogisiert
+    owns:
+      endpoints: [/api/agents]
+      uiRoutes: [agents]
+    groups:
+      - id: agenten.planung
+        title: Planung und Freigabe
+        summary: Auftrag entwerfen, prüfen und Schritt für Schritt genehmigen.
+      - id: agenten.ausfuehrung
+        title: Ausführung und Verwaltung
+        summary: Genehmigte Schritte starten, abbrechen und aufräumen.
+
+  - id: synchronisation
+    title: Speicherung und Synchronisation
+    summary: Lokal und offline arbeiten, mit dem Server abgleichen und Konflikte bewusst lösen.
+    layer: plattform
+    status: offen
+    owns:
+      endpoints: [/api/sync, /api/workspace, /sw.js, /manifest.webmanifest, /icon-192.png, /icon-512.png]
+    groups:
+      - id: synchronisation.lokal
+        title: Lokaler Speicher und Offline
+        summary: Primärspeicher im Browser und installierbare Offline-App.
+      - id: synchronisation.abgleich
+        title: Serverabgleich
+        summary: Delta-Sync, Snapshots, Konflikte und Geräte.
+
+  - id: sicherheit
+    title: Sicherheit
+    summary: Anmeldung, verschlüsselte lokale Daten und Backups, Freigaben und Audit.
+    layer: plattform
+    status: offen
+    owns:
+      endpoints: [/api/security]
+    groups:
+      - id: sicherheit.zugang
+        title: Zugang zum Server
+        summary: Anmeldung, Schutz vor fremden Seiten und HTTPS im LAN.
+      - id: sicherheit.tresor
+        title: Workspace-Tresor
+        summary: Lokale Verschlüsselung, Sperre, Passwortwechsel und Rettung.
+      - id: sicherheit.kontrolle
+        title: Freigaben und Audit
+        summary: Node-RED-Rechte und Prüfprotokoll.
+
+  - id: nodered
+    title: Node-RED-Integration
+    summary: Freigegebene Tabellen, Dokumente und Ereignisse für Node-RED-Flows; Flows aus FORGE starten.
+    layer: integration
+    status: katalogisiert
+    owns:
+      endpoints: [/api/nodered, /nodered]
+      events: [record]
+    groups:
+      - id: nodered.daten
+        title: Daten lesen und schreiben
+        summary: Tabellen, Datensätze, Dokumente und Wissensquellen.
+      - id: nodered.ereignisse
+        title: Ereignisse und Flows
+        summary: Ereignis-Feed abrufen und Flows starten.
+
+  - id: betrieb
+    title: Betrieb und Wartung
+    summary: Server starten, sichern, wiederherstellen, prüfen und Releases kontrollieren.
+    layer: plattform
+    status: offen
+    owns:
+      endpoints: [/, /api/hardening/health]   # "/" = nur die Startseite
+      commands: [server, platform_hardening]
+      uiRoutes: [settings, health]
+    groups:
+      - id: betrieb.server
+        title: Server
+        summary: Start, Migration und Diagnose.
+      - id: betrieb.sicherung
+        title: Sicherung und Wiederherstellung
+        summary: Automatische und verschlüsselte Backups, Sicherungspunkte.
+      - id: betrieb.release
+        title: Release
+        summary: Paketprüfung und Bereitstellung.
+
+  - id: apple
+    title: Apple-App
+    summary: Dieselbe Oberfläche als macOS- und iOS-App mit nativer Speicherung.
+    layer: integration
+    status: offen
+    owns: {}
+    groups:
+      - id: apple.runtime
+        title: Native Runtime
+        summary: Speicher, Serververbindung, Gerätesperre und Export.
+
+  - id: katalog
+    title: Feature-Katalog
+    summary: Dieser Katalog und sein Prüfwerkzeug.
+    layer: entwicklung
+    status: katalogisiert
+    owns: {}
+    groups:
+      - id: katalog.werkzeug
+        title: Werkzeug
+        summary: Datenmodell, Abgleich mit dem Code und Ansicht.
+
+exclusions:
+  endpoints: []
+  uiRoutes: []
+  commands: []
+  events: []

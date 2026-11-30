@@ -1,0 +1,97 @@
+{
+  "release": "3.0",
+  "generated": "2026-11-29T13:38:54.659694+00:00",
+  "platform": "Linux",
+  "results": [
+    {
+      "suite": "42 web/server regression suites",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "Nexus core search and cockpit",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "Nexus UI and mobile",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "hardening storage",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "hardening server",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "hardening ui",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "3 Swift core/bridge suites",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    {
+      "suite": "real browser primary",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "real browser vault",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "real browser documents",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "SQLCipher actual runtime",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Apple SDK build",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Real Ollama",
+      "status": "NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Safari/iOS/iPadOS device acceptance",
+      "status": "MANUAL / NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Real Node-RED configured flow",
+      "status": "MANUAL / NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "PWA offline cold start",
+      "status": "MANUAL / NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Independent security review",
+      "status": "MANUAL / NOT RUN",
+      "exitCode": null
+    },
+    {
+      "suite": "Encrypted volume recovery",
+      "status": "MANUAL / NOT RUN",
+      "exitCode": null
+    }
+  ]
+}

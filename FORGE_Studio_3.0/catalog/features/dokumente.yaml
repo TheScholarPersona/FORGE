@@ -1,0 +1,235 @@
+area: dokumente
+features:
+  - id: dokumente.tresor-oeffnen
+    title: Dateitresor öffnen und sperren
+    group: dokumente.tresor
+    summary: Legt einen verschlüsselten Dateitresor mit eigenem Passwort an, öffnet und sperrt ihn.
+    description: |
+      Dateien liegen im Browser AES-256-GCM-verschlüsselt. Das Tresor-Passwort ist unabhängig vom
+      Workspace-Passwort und wird nicht gespeichert.
+    usage:
+      - channel: web
+        text: "Seitenleiste „Dokumententresor“ → „Dateitresor öffnen / erstellen“; „Dateitresor sperren“."
+    rules:
+      - Das Passwort hat mindestens 12 Zeichen.
+      - Ein falsches Passwort öffnet nichts und setzt nichts zurück.
+    dependsOn: []
+    technical:
+      components: [document-vault.js, document-designer.js]
+      uiRoutes: [documents]
+      notes: ["IndexedDB `forge-documents-v1:<Kontext>`."]
+    acceptance:
+      - id: geoeffnet
+        kind: effekt
+        text: Nach Anlage mit Passwort und Wiederöffnen mit demselben Passwort sind abgelegte Dokumente sichtbar.
+      - id: falsches-passwort
+        kind: regel
+        text: Mit falschem Passwort bleibt der Tresor gesperrt und die Dateien bleiben unverändert.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Dateitresor mit demselben Passwort wieder geöffnet zeigt die abgelegte Datei"
+        covers: [geoeffnet]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Mit falschem Passwort bleibt der Dateitresor gesperrt und unverändert"
+        covers: [falsches-passwort]
+
+  - id: dokumente.dateien-abgleichen
+    title: Dateien mit dem Server abgleichen
+    group: dokumente.abgleich
+    summary: Überträgt nur fehlende Dateien zwischen Gerät und Server, geprüft per SHA-256.
+    description: |
+      Zuerst wird der Workspace mit den Dokument-Metadaten synchronisiert, dann vergleicht FORGE die
+      Hash-Listen und lädt fehlende Bytes hoch oder herunter.
+    usage:
+      - channel: web
+        text: "Dokumententresor → „Dateien abgleichen“."
+      - channel: api
+        text: "`GET /api/documents/inventory`, `GET /api/documents/blob?hash=…`, `POST /api/documents/blob?hash=…` (application/octet-stream)."
+    rules:
+      - Bytes, die nicht zum SHA-256 passen, werden abgelehnt (`400`).
+      - Ein Upload vor den zugehörigen Metadaten wird abgelehnt (`409`).
+      - Über der Server-Quote von 100 MiB wird abgelehnt (`413`).
+      - Nicht referenzierte Dateien werden nicht ausgeliefert (`404`).
+    dependsOn: [dokumente.dokument-hinzufuegen, synchronisation.delta-sync]
+    technical:
+      components: [document-designer.js, FORGE_Server.py]
+      endpoints: ["GET /api/documents/inventory", "GET /api/documents/blob", "POST /api/documents/blob"]
+      uiRoutes: [documents]
+      notes: ["Tabelle `forge_document_blobs(hash, size, content)`; erneuter Upload gleicher Bytes ist idempotent."]
+    acceptance:
+      - id: hoch-und-runter
+        kind: effekt
+        text: Eine auf Gerät A abgelegte Datei ist nach dem Abgleich auf Gerät B mit identischem SHA-256 herunterladbar.
+      - id: hash-falsch
+        kind: regel
+        text: Ein Upload, dessen Bytes nicht zum angegebenen Hash passen, wird abgelehnt.
+        code: "400"
+      - id: metadaten-zuerst
+        kind: regel
+        text: Ein Upload für einen Hash ohne synchronisierte Metadaten wird abgelehnt.
+        code: "409"
+      - id: quote
+        kind: regel
+        text: Ein Upload, der die Server-Quote überschreitet, wird abgelehnt.
+        code: "413"
+      - id: nicht-referenziert
+        kind: regel
+        text: Der Abruf eines nicht referenzierten Hashes liefert keine Datei.
+        code: "404"
+    evidence:
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "DocumentSyncTest::test_file_from_device_a_downloadable_on_device_b"
+        covers: [hoch-und-runter]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "DocumentSyncTest::test_wrong_hash_rejected_400"
+        covers: [hash-falsch]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "DocumentSyncTest::test_upload_before_metadata_rejected_409"
+        covers: [metadaten-zuerst]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "DocumentSyncTest::test_upload_over_quota_rejected_413"
+        covers: [quote]
+      - kind: integration
+        file: tests/integration/test_nodered.py
+        test: "DocumentSyncTest::test_unreferenced_hash_not_served_404"
+        covers: [nicht-referenziert]
+
+  - id: dokumente.dateibackup
+    title: Verschlüsseltes Dateibackup
+    group: dokumente.abgleich
+    summary: Exportiert den Dateitresor als verschlüsselte .forgefiles-Datei und importiert ihn wieder.
+    description: |
+      Das Backup enthält verschlüsselte Dateizeilen und ein authentifiziertes Verzeichnis der Hashes.
+      Es ergänzt das Workspace-Backup, das keine Dateiinhalte enthält.
+    usage:
+      - channel: web
+        text: "Dokumententresor → „Verschlüsseltes Dateibackup“ / „Dateibackup importieren“."
+    rules:
+      - Ein manipuliertes Backup wird beim Import abgelehnt.
+    dependsOn: [dokumente.tresor-oeffnen]
+    technical:
+      components: [document-vault.js, document-designer.js]
+      uiRoutes: [documents]
+    acceptance:
+      - id: rundlauf
+        kind: effekt
+        text: Nach Export und Import in einen leeren Tresor sind alle Dateien mit identischem Hash vorhanden.
+      - id: manipuliert
+        kind: regel
+        text: Ein Backup mit verändertem Chiffretext wird abgelehnt, der Tresor bleibt unverändert.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Dateibackup ergibt nach Import in einen leeren Tresor alle Dateien mit gleichem Hash"
+        covers: [rundlauf]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Dateibackup mit verändertem Chiffretext wird abgelehnt"
+        covers: [manipuliert]
+
+  - id: dokumente.dokument-hinzufuegen
+    title: Dokument ablegen und verknüpfen
+    group: dokumente.tresor
+    summary: Legt eine Datei mit Titel ab und verknüpft sie mit bis zu 20 Datensätzen.
+    description: |
+      Verknüpfungen nutzen stabile Tabellen- und Datensatz-IDs, auch aus dem Project Leadership OS.
+      Textdateien (TXT, MD, CSV, JSON, LOG, TSV) erhalten beim Import automatisch einen Indextext.
+    usage:
+      - channel: web
+        text: "Dokumententresor → „Dokument hinzufügen“; „Zuordnungen“ ändert die Verknüpfungen."
+    rules:
+      - Höchstens 10 MiB je Datei und 100 MiB je Tresor.
+      - Identische Bytes werden je Tresor nur einmal gespeichert.
+      - Wird ein verknüpfter Datensatz gelöscht, bleibt die Zuordnung als verwaist sichtbar.
+    dependsOn: [dokumente.tresor-oeffnen]
+    technical:
+      components: [document-vault.js, document-designer.js, FORGE_Server.py]
+      uiRoutes: [documents]
+      notes: ["Workspace-Liste `documents` ohne Datei-Bytes."]
+    acceptance:
+      - id: abgelegt
+        kind: effekt
+        text: Eine abgelegte Textdatei erscheint mit Titel, Größe und automatisch erzeugtem Indextext und ist mit dem gewählten Datensatz verknüpft.
+      - id: zu-gross
+        kind: regel
+        text: Eine Datei über 10 MiB wird abgelehnt.
+      - id: dedupliziert
+        kind: regel
+        text: Zwei Versionen mit identischen Bytes belegen den Speicher nur einmal.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Eine Datei über 10 MiB wird abgelehnt"
+        covers: [zu-gross]
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Identische Bytes belegen den Speicher nur einmal"
+        covers: [dedupliziert]
+      - kind: e2e
+        file: tests/browser/documents.test.js
+        test: "Abgelegte Textdatei erscheint mit Titel, Größe und automatischem Indextext und ist mit dem Datensatz verknüpft"
+        covers: [abgelegt]
+
+  - id: dokumente.versionen
+    title: Dokumentversionen
+    group: dokumente.tresor
+    summary: Fügt neue Versionen hinzu; ältere bleiben verfügbar, ihr Indextext ist änderbar.
+    description: |
+      Jede Version hat eigenen SHA-256, Dateinamen, Typ, Zeitpunkt und Indextext.
+    usage:
+      - channel: web
+        text: "Dokument → „Neue Version“; „Text“ bearbeitet den Indextext."
+    rules:
+      - Höchstens 50 Versionen je Dokument.
+    dependsOn: [dokumente.dokument-hinzufuegen]
+    technical:
+      components: [document-designer.js, document-vault.js]
+      uiRoutes: [documents]
+    acceptance:
+      - id: zwei-versionen
+        kind: effekt
+        text: Nach „Neue Version“ hat das Dokument zwei Versionen, und beide lassen sich herunterladen.
+    evidence:
+      - kind: e2e
+        file: tests/browser/documents.test.js
+        test: "Nach Neue Version hat das Dokument zwei Versionen, beide lassen sich herunterladen"
+        covers: [zwei-versionen]
+
+  - id: dokumente.suche-download
+    title: Dokumente suchen und herunterladen
+    group: dokumente.tresor
+    summary: Sucht in Titel, Dateiname und Indextext und lädt die entschlüsselte Datei herunter.
+    description: |
+      Alle Suchwörter müssen enthalten sein, Groß- und Kleinschreibung zählt nicht. Aktive Inhalte
+      wie HTML oder SVG werden nie in der Seite angezeigt, sondern nur als Download angeboten.
+    usage:
+      - channel: web
+        text: "Dokumententresor → „Suchen“; „Datei“ lädt herunter."
+    rules:
+      - Dateiinhalte werden nicht inline dargestellt.
+    dependsOn: [dokumente.dokument-hinzufuegen]
+    technical:
+      components: [document-designer.js, document-vault.js]
+      uiRoutes: [documents]
+    acceptance:
+      - id: gefunden
+        kind: effekt
+        text: Eine Suche nach einem Wort aus dem Indextext findet das Dokument; der Download liefert die ursprünglichen Bytes.
+      - id: kein-inline
+        kind: regel
+        text: Eine HTML-Datei wird als Download angeboten und nicht im Browserfenster gerendert.
+    evidence:
+      - kind: unit
+        file: tests/unit/storage-crypto.test.js
+        test: "Suche nach einem Wort aus dem Indextext findet das Dokument; Download liefert die Originalbytes"
+        covers: [gefunden]
+      - kind: e2e
+        file: tests/browser/documents.test.js
+        test: "Eine HTML-Datei wird als Download angeboten und nicht im Browserfenster gerendert"
+        covers: [kein-inline]

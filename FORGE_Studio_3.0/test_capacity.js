@@ -1,0 +1,35 @@
+'use strict';
+const assert=require('node:assert/strict'),{performance}=require('node:perf_hooks');
+const M=require('./mind-engine.js'),N=require('./nexus-engine.js');
+const note=(i,body='')=>({id:'n'+i,title:'Notiz '+i,body,createdAt:'2026-11-29',updatedAt:'2026-11-29'});
+const state=notes=>({apps:[],mind:{...M.blank(),notes}});
+assert.deepEqual(M.limits,{records:25000,notes:1000,noteChars:50000,totalNoteChars:4000000});
+M.validate(state(Array.from({length:1000},(_,i)=>note(i))));
+assert.throws(()=>M.validate(state(Array.from({length:1001},(_,i)=>note(i)))));
+M.validate(state([note(0,'a'.repeat(50000))]));
+assert.throws(()=>M.validate(state([note(0,'a'.repeat(50001))])));
+M.validate(state([note(0,'😀'.repeat(25000))]));
+assert.throws(()=>M.validate(state([note(0,'😀'.repeat(25001))])));
+const maxNotes=Array.from({length:1000},(_,i)=>note(i,'Ä'.repeat(4000)));
+M.validate(state(maxNotes));
+assert.throws(()=>M.validate(state(maxNotes.map((n,i)=>i? n:{...n,body:n.body+'x'}))));
+const table={id:'t',name:'Test',fields:Array.from({length:10},(_,i)=>({id:'f'+i,name:'Feld '+i,type:'text'})),records:Array.from({length:25000},(_,i)=>({id:'r'+i,values:Object.fromEntries(Array.from({length:10},(_,j)=>['f'+j,'Wert '+i+' '+j]))}))};
+let s={...state(maxNotes),apps:[{id:'a',name:'Kapazität',tables:[table]}]};
+const start=performance.now(),ix=M.index(s),buildMs=performance.now()-start;
+assert.equal(ix.indexedRecords,25000);assert.equal(ix.totalRecords,25000);assert.equal(ix.truncated,false);
+assert.equal(ix.nodes.size,26000);assert(ix.nodes.has('record:r24999'));assert(ix.nodes.has('wiki:n999'));
+const prepared=N.prepare(s,ix),times=[];
+for(let i=0;i<9;i++){const t=performance.now();assert.equal(N.searchPrepared(prepared,'Wert 24999','record')[0].id,'record:r24999');times.push(performance.now()-t)}
+times.sort((a,b)=>a-b);
+// Render the actual coverage/warning code with a minimal DOM; no simulated claim about browser storage.
+const vm=require('node:vm'),fs=require('node:fs'),box={innerHTML:''};
+const context=vm.createContext({ForgeMind:M,ForgeNexus:N,S:()=>s,$:()=>box,esc:String,document:{addEventListener(){}}});
+vm.runInContext(fs.readFileSync(require.resolve('./nexus-ui.js'),'utf8'),context);
+vm.runInContext('nxPaint()',context);assert(box.innerHTML.includes('25.000 von 25.000'));assert(!box.innerHTML.includes('Suchindex ist unvollständig'));
+s={...s,apps:[{...s.apps[0],tables:[{...table,records:[...table.records,{id:'beyond',values:{f0:'Außerhalb'}}]}]}]};
+const over=M.index(s);assert.equal(over.truncated,true);assert.equal(over.totalRecords,25001);assert(!over.nodes.has('record:beyond'));assert(over.nodes.has('wiki:n999'));
+vm.runInContext('nxPaint()',context);assert(box.innerHTML.includes('25.000 von 25.001'));assert(box.innerHTML.includes('Suchindex ist unvollständig'));
+const html=fs.readFileSync(require.resolve('./FORGE_Studio_1.0.html'),'utf8');
+for(const file of ['mind-engine.js','mind-designer.js'])assert.equal(html.split(fs.readFileSync(require.resolve('./'+file),'utf8')).length-1,1);
+console.log(JSON.stringify({status:'PASS',records:25000,notes:1000,noteCodeUnits:4000000,index_ms:+buildMs.toFixed(2),search_median_ms:+times[4].toFixed(2),heap_used_mib:+(process.memoryUsage().heapUsed/1024/1024).toFixed(1)}));
+console.log('PASS capacity boundaries, emoji text lengths, last indexed record/note, overflow excludes records only, UI coverage/warning, embedded Mind parity (Node, no browser/device acceptance)');

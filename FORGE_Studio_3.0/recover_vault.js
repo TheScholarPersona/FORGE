@@ -1,0 +1,15 @@
+/* Offline recovery of the ciphertext-only vault bundle. Writes plaintext only after authenticating every row. */
+'use strict';
+const fs=require('node:fs');const path=require('node:path');const F=require('./security-vault.js');
+async function recover(bundle,password){
+ if(!bundle||bundle.format!=='forge-vault-raw-recovery'||bundle.version!==1||!Array.isArray(bundle.keys)||!Array.isArray(bundle.rows))throw Error('Ungültiges Tresor-Rohformat');
+ const keys=bundle.keys,shared=keys.length===1&&keys[0]==='forge.shared.offline.v4';const local=keys.length===2&&typeof keys[0]==='string'&&typeof keys[1]==='string'&&/^forge\.studio\.v1(?:\.app\.[A-Za-z0-9_-]+)?$/.test(keys[0])&&keys[1]==='forge.studio.sqlite.v2'+keys[0].slice('forge.studio.v1'.length);if(!shared&&!local)throw Error('Unbekannter Workspace-Kontext');
+ const expected=[F.metaKey(keys),...keys,F.auditKey(keys),F.archiveKey(keys)];if(bundle.rows.length!==expected.length||new Set(bundle.rows.map(r=>r?.key)).size!==expected.length||!expected.every(k=>bundle.rows.some(r=>r?.key===k)))throw Error('Unvollständiger Tresor');
+ const rows=new Map(bundle.rows.map(r=>[r.key,structuredClone(r)]));const io={get:async k=>structuredClone(rows.get(k)),async casMany(changes){for(const c of changes)if(JSON.stringify(rows.get(c.key))!==JSON.stringify(c.expected))throw Error('CAS');for(const c of changes)if(c.next!==undefined)rows.set(c.key,c.next)}};
+ const v=await F.unlock(io,keys,password),raw={};for(const k of keys)raw[k]=(await v.get(k)).raw;const recovery=await v.archive();const out={'recovery-raw.json':JSON.stringify({format:'forge-primary-recovery',raw},null,2),'recovery-points.json':JSON.stringify(recovery,null,2)};
+ if(shared&&raw[keys[0]]!==null){const e=JSON.parse(raw[keys[0]]);if(e.version!==1||!e.local)throw Error('Ungültige Sync-Arbeitskopie');out['workspace-local.json']=JSON.stringify(e.local,null,2);if(e.base)out['workspace-server-base.json']=JSON.stringify(e.base,null,2)}
+ if(local){if(raw[keys[0]]!==null)out['workspace-json.json']=JSON.stringify(JSON.parse(raw[keys[0]]),null,2);if(raw[keys[1]]!==null){const b=Buffer.from(raw[keys[1]],'base64');if(b.subarray(0,16).toString()!=='SQLite format 3\0')throw Error('Ungültige SQLite-Datei');out['workspace-sqlite.sqlite']=b;}}
+ return out;
+}
+async function main(){if(process.argv.length!==4)throw Error('Aufruf über python3 recover_vault.py <Tresor.json> <neuer Zielordner>');const source=process.argv[2],dest=process.argv[3];if(fs.statSync(source).size>700*1024*1024)throw Error('Tresordatei zu groß');const password=fs.readFileSync(0,'utf8');const out=await recover(JSON.parse(fs.readFileSync(source,'utf8')),password);fs.mkdirSync(dest,{mode:0o700});for(const [name,data] of Object.entries(out))fs.writeFileSync(path.join(dest,name),data,{mode:0o600,flag:'wx'});console.log('Entschlüsselte Dateien in neuem Ordner geschrieben. ACHTUNG: KLARTEXT. SQLite bevorzugen, falls vorhanden.');}
+if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1});module.exports={recover};

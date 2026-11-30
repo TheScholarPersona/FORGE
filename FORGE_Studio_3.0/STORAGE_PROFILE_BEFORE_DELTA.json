@@ -1,0 +1,22 @@
+{
+  "python": "3.12.14",
+  "sqlite": "3.53.1",
+  "delta_sha256": "eea324d5c7f5fc8e0cae931e5420dd43cecef17cc390d9391e7549588e702178",
+  "delta_mode": "baseline",
+  "records": 25000,
+  "notes": 1000,
+  "repeats": 3,
+  "median_ms": {
+    "validation_ms": 42.48,
+    "read_ms": 245.22,
+    "row_compare_and_write_ms": 337.25,
+    "event_compare_ms": 96.61,
+    "audit_ms": 0.09,
+    "delta_journal_ms": 645.51,
+    "write_total_ms": 1324.84
+  },
+  "encrypted_recovery": {
+    "status": "NOT RUN"
+  },
+  "cumulative_profile": "         6465162 function calls (6439126 primitive calls) in 1.983 seconds\n\n   Ordered by: cumulative time\n   List reduced from 54 to 18 due to restriction <18>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.018    0.018    1.983    1.983 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/FORGE_Server.py:98(write)\n   429092    0.161    0.000    1.024    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/__init__.py:183(dumps)\n   429092    0.090    0.000    0.829    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/encoder.py:183(encode)\n        1    0.000    0.000    0.747    0.747 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/delta_sync.py:89(append)\n  26037/1    0.015    0.000    0.745    0.745 /tmp/forge-delta-before-optimization.py:10(diff)\n    52039    0.009    0.000    0.723    0.000 /tmp/forge-delta-before-optimization.py:9(equal)\n   104078    0.014    0.000    0.714    0.000 /tmp/forge-delta-before-optimization.py:8(encode)\n   179050    0.689    0.000    0.689    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/encoder.py:205(iterencode)\n        1    0.234    0.234    0.571    0.571 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/FORGE_Server.py:59(write_workspace_rows)\n        1    0.118    0.118    0.511    0.511 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/platform_hardening.py:49(read_fast)\n   275013    0.065    0.000    0.328    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/__init__.py:299(loads)\n   275013    0.037    0.000    0.256    0.000 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/FORGE_Server.py:20(js)\n    26002    0.003    0.000    0.248    0.000 /tmp/forge-delta-before-optimization.py:16(identity)\n   275013    0.121    0.000    0.235    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/decoder.py:333(decode)\n        1    0.013    0.013    0.132    0.132 /Users/cuong/Documents/ChatGPT/NEXUS OS/FORGE_Studio_3.0/FORGE_Server.py:38(append_events)\n       26    0.072    0.003    0.072    0.003 {method 'execute' of 'sqlite3.Connection' objects}\n   550026    0.049    0.000    0.049    0.000 {method 'match' of 're.Pattern' objects}\n   429092    0.034    0.000    0.034    0.000 /Users/cuong/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/encoder.py:105(__init__)\n\n\n"
+}

@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "records": 25000,
+  "notes": 1000,
+  "row_limit_bytes": 33554432,
+  "bytes": {
+    "local_workspace": 13647258,
+    "local_ciphertext": 19756665,
+    "server_envelope": 27294546,
+    "server_outbox": 54589165
+  },
+  "checks": [
+    "large local workspace encrypted in actual native SQLite and reopened across process restart",
+    "oversized encrypted server migration rejected atomically; plaintext row and vault metadata unchanged",
+    "oversized outbox blocks further writes, preserves in-memory draft and confirmed native row",
+    "last confirmed server envelope survives native SQLite process restart after rejected writes"
+  ],
+  "capacity_readiness": {
+    "large_local_encrypted": "PASS storage-only",
+    "large_server_encrypted": "LIMIT EXCEEDED",
+    "large_server_outbox": "LIMIT EXCEEDED"
+  }
+}
