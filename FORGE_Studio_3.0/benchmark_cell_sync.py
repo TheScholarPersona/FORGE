@@ -54,7 +54,7 @@ def measure(folder, general, repeats):
                 finally:
                     times[name] = times.get(name, 0)+(time.perf_counter()-started)*1000
             return wrapped
-        plan = (lambda *a, **kw:None) if general else core._cell_plan
+        plan = (lambda *a, **kw:None) if general else core._plan_ops
         with patch.object(core, 'ROOT', folder), patch.object(core, 'DB', file), \
              patch.object(core, 'read', timed('read_ms', read_fast)), \
              patch.object(core, 'validate', timed('validation_ms', core.validate)), \
@@ -62,9 +62,8 @@ def measure(folder, general, repeats):
              patch.object(delta_sync, 'apply', timed('apply_ms', delta_sync.apply)), \
              patch.object(core, 'write', timed('general_commit_ms', core.write)), \
              patch.object(core, 'integrity', timed('integrity_ms', core.integrity)), \
-             patch.object(core, '_cell_plan', plan), \
-             patch.object(core, '_cell_context', timed('cell_context_ms', core._cell_context)), \
-             patch.object(core, '_commit_cell', timed('cell_commit_ms', core._commit_cell)):
+             patch.object(core, '_plan_ops', timed('plan_ms', plan)), \
+             patch.object(core, '_commit_ops', timed('commit_ms', core._commit_ops)):
             started = time.perf_counter()
             sent.clear()
             handler.delta_post(request)

@@ -28,7 +28,7 @@ class CellSyncTests(unittest.TestCase):
             patch=[dict(op='set', path=['apps',0,'tables',0,'records',0,'values','f'], value='changed')])
 
     def execute(self, request=None, general=False, backup_effect=None):
-        """Run the sync handler; general=True disables both single-cell writers."""
+        """Run the sync handler; general=True disables the record-level path."""
         handler = object.__new__(core.Handler)
         handler.path = '/api/sync'
         # Like the real server, send() returns None; exactly one response is allowed.
@@ -40,7 +40,7 @@ class CellSyncTests(unittest.TestCase):
              patch.object(core, 'backup', side_effect=backup_effect) as backup, \
              patch.object(core, 'write', wraps=core.write) as writes:
             if general:
-                with patch.object(core, '_cell_plan', return_value=None):
+                with patch.object(core, '_plan_ops', return_value=None):
                     returned = handler.delta_post(copy.deepcopy(request or self.request))
             else:
                 returned = handler.delta_post(copy.deepcopy(request or self.request))
@@ -125,18 +125,6 @@ class CellSyncTests(unittest.TestCase):
             actual = json.loads(db.execute('SELECT patch FROM forge_sync_journal WHERE revision=2').fetchone()[0])
             self.assertEqual(delta.encode(actual), delta.encode(delta.diff(current, expected)))
 
-    def test_stale_commit_guard_is_atomic(self):
-        target = delta.apply(self.state, self.request['patch'])
-        target['revision'] = 1
-        with sqlite3.connect(self.file) as db:
-            replacement = copy.deepcopy(self.state)
-            replacement['revision'] = 1
-            replacement['apps'][0]['name'] = 'Other writer'
-            core.write(db, replacement)
-            with self.assertRaises(ValueError):
-                core._write_cell_delta(db, self.state, target, self.request['patch'], 'test', None)
-            self.assertEqual(read_fast(db), replacement)
-
     def test_formula_and_leadership_use_general_path(self):
         protected = copy.deepcopy(self.state)
         protected['apps'][0]['id'] = 'forge:leadership:v1'
@@ -161,17 +149,10 @@ class CellSyncTests(unittest.TestCase):
             self.execute()
         self.assertEqual(self.domain(), before)
 
-    def test_fallback_for_multi_cell_structural_and_other_record_stamp(self):
-        variants = [
-            [dict(op='set', path=['apps',0,'tables',0,'records',0,'values'], value={'f':'whole'})],
-            [*self.request['patch'], dict(op='set', path=['apps',0,'tables',0,'records',0,'values','g'], value=2)],
-            [*self.request['patch'], dict(op='set', path=['apps',0,'tables',0,'records',1,'updatedAt'], value='2026-11-29')]]
-        for operations in variants:
-            with self.subTest(operations=operations):
-                self.setUpFreshRequest()
-                request = copy.deepcopy(self.request)
-                request['patch'] = operations
-                self.assertEqual(self.execute(request)[2], 1)
+    def test_whole_values_replacement_uses_general_path(self):
+        request = copy.deepcopy(self.request)
+        request['patch'] = [dict(op='set', path=['apps',0,'tables',0,'records',0,'values'], value={'f':'whole'})]
+        self.assertEqual(self.execute(request)[2], 1)
 
     def setUpFreshRequest(self):
         with sqlite3.connect(self.file) as db:
@@ -275,7 +256,7 @@ class CellSyncTests(unittest.TestCase):
         request = copy.deepcopy(self.request)
         request['patch'][0]['path'][5] = 1
         response, reads, writes, _ = self.execute(request)
-        self.assertEqual((response[0], reads, writes), (200, 1, 0))  # full read, existing tree-based cell writer
+        self.assertEqual((response[0], reads, writes), (200, 2, 1))  # general writer normalizes positions
         with sqlite3.connect(self.file) as db:
             self.assertEqual(read_fast(db)['apps'][0]['tables'][0]['records'][1]['values']['f'], 'changed')
         for index in (1, 3, 5):

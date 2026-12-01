@@ -656,6 +656,68 @@ python3 test_sync_pull.py
 python3 benchmark_sync_pull.py --report SYNC_PULL_BENCHMARK_RESULT.json
 ```
 
+## Entwicklungsstand: Datensatz-Operationen ohne vollständiges Lesen (Stufe B)
+
+Der gezielte Pfad von `POST /api/sync` ist nicht mehr auf eine einzelne Zelle
+beschränkt. Er ersetzt den Einzelzellenpfad aus „Einzelzellen-Sync ohne vollständiges
+Lesen“ (die dortigen Grundsätze gelten weiter) und verarbeitet unverändert das
+bestehende Patch-Format der Clients:
+
+- beliebig viele Zellwerte setzen oder entfernen, in beliebigen Datensätzen und Tabellen,
+- weitere Datensatzschlüssel wie `updatedAt` setzen oder entfernen (nicht `id`/`values`),
+- Datensätze einfügen und löschen (Splice auf die Datensatzliste), auch kombiniert;
+  bestehende Datensätze, die ein kanonischer Diff im ersetzten Bereich erneut sendet,
+  gelten als Aktualisierung,
+- Workspace-`updatedAt` und Client-Revision.
+
+Der Server spielt den Patch der Reihe nach nur auf den berührten Tabellen nach. Je
+Tabelle lädt er die Datensatz-IDs in Positionsreihenfolge und nur die berührten
+Datensätze vollständig. Geprüft wird alles, was solche Operationen verändern können:
+eindeutige, gültige IDs neuer Datensätze im ganzen Workspace (Apps, Tabellen, Felder,
+Datensätze), Feldzugehörigkeit und skalare Werte, leere Formelfelder, gültiges JSON
+sowie Workflow-Werte, die auf einen gelöschten Datensatz verweisen. Das Journal wird
+mit dem kanonischen Diff-Algorithmus berechnet; unberührte Datensätze stehen dabei als
+identische Platzhalter in alter und neuer Liste und werden für Splice-Einträge bei
+Bedarf nachgeladen. Ereignisse folgen derselben Sortierung wie bisher.
+
+Weiterhin über den allgemeinen Pfad (vollständig lesen, anwenden, validieren):
+Schema-, App- und Tabellenänderungen, Ansichten, Dashboards, Dokumente, Mind,
+Workflows, Leadership-Modul, Verschieben zwischen Tabellen, erneut eingefügte IDs,
+unregelmäßige Positionen, nicht kanonische Altmetadaten und jede ungültige Anfrage.
+Alle Rückfälle erfolgen, bevor etwas geschrieben, ein Gerät registriert oder ein
+Backup erstellt wird; Statuscodes und Fehlermeldungen bleiben dadurch gleich.
+
+`SYNC_OPS_BENCHMARK_RESULT.json` (25.000 Datensätze, 1.000 Notizen, Median aus drei
+Läufen, Linux-Container, einschließlich automatischem SQLite-Backup, ohne HTTP):
+
+| Vorgang | Allgemeiner Pfad | Datensatz-Pfad |
+| --- | ---: | ---: |
+| Eine Zelle | 2.559 ms | 409 ms |
+| Zehn Zellen in zehn Datensätzen | 2.646 ms | 390 ms |
+| Datensatz am Ende einfügen | 2.797 ms | 343 ms |
+| Datensatz in der Mitte löschen | 2.680 ms | 392 ms |
+| Datensatz am Anfang einfügen (alle Positionen verschieben sich) | 2.487 ms | 417 ms |
+
+Größte verbleibende Anteile sind Backup und SQLite-Integritätsprüfung.
+
+Validierung: `test_sync_ops.py` vergleicht beide Pfade auf identischen Workspace,
+Datensatzzeilen, Ereignisse, Audit und Journal, unter anderem für 120 zufällige
+Client-Bearbeitungen (Zellen, Zeitstempel, entfernte Werte, Einfügen an beliebiger
+Stelle, Löschen mit Leeren von Verweisen wie im Client), weit auseinanderliegendes
+Einfügen und Löschen, sowie Ablehnungen (doppelte, reservierte oder Feld-IDs,
+unbekannte Felder, verschachtelte Werte, gespeicherte Formelwerte, Workflow-Verweis
+auf gelöschten Datensatz) ohne Zustandsänderung. Ein einmaliger zusätzlicher Lauf mit
+2.000 Zufallsfällen und bis zu 25 Bearbeitungen je Patch ergab keine Abweichung.
+`run_tests.py` 50 von 51 Suiten (`test_server.py` ohne LAN-Adresse wie bisher),
+`test_capacity.py --http`, `test_server_real_browser.js` und alle 102
+Integrationstests bestanden; die Playwright-Suiten zeigen nur die bekannten
+wechselnden Ausfälle.
+
+```sh
+python3 test_sync_ops.py
+python3 benchmark_sync_ops.py --report SYNC_OPS_BENCHMARK_RESULT.json
+```
+
 ## Entwicklung: HTML aus Quellen bauen
 
 `FORGE_Studio_1.0.html` und die bytegleiche Apple-Ressource

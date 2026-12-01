@@ -1,0 +1,31 @@
+{
+  "records": 25000,
+  "notes": 1000,
+  "repeats": 3,
+  "python": "3.13.18",
+  "sqlite": "3.53.1",
+  "unit": "ms, median sync handler time incl. automatic SQLite backup",
+  "includes": "excludes HTTP/authentication/browser",
+  "scenarios": {
+    "one_cell": {
+      "general": 2559.0,
+      "record_level": 409.0
+    },
+    "ten_cells": {
+      "general": 2646.0,
+      "record_level": 390.4
+    },
+    "insert_at_end": {
+      "general": 2797.4,
+      "record_level": 343.2
+    },
+    "delete_in_middle": {
+      "general": 2679.8,
+      "record_level": 392.0
+    },
+    "insert_at_start": {
+      "general": 2486.7,
+      "record_level": 416.5
+    }
+  }
+}
