@@ -135,22 +135,27 @@ async function settled(page, timeout = 20000) {
 }
 
 /**
- * Clicks a [data-act] button in the same browser task in which FORGE is seen idle. Actions such as the vault's
- * lock or purge refuse to run while the 5-second background sync is active; checking idle and clicking in two
- * separate round trips would leave a window in which that sync can start.
+ * Clicks a [data-act] button whose action FORGE refuses while busy (vault enable, lock, purge: securityReady()
+ * shows "Zuerst laufende Prozesse und Eingaben abschließen." if the 5-second background sync started in the
+ * meantime). Waits for the idle state, clicks, then waits until `done` (a page function) is true. If FORGE
+ * answered with that refusal instead, it waits for the next idle state and clicks again, like a user would.
+ * Any other outcome (another error toast, no reaction) fails with the timeout; the expected result is unchanged.
  */
-async function clickWhenIdle(page, name, timeout = 20000) {
-  await act(page, name).first().waitFor();
-  await settled(page, timeout);
-  await page.waitForFunction(name => {
-    try {
-      if (forgeStore.pending || forgeStore.fault || refreshing || securityBusy || repo.adapter.busy) return false;
-    } catch { return false; }
-    const el = document.querySelector(`[data-act="${name}"]`);
-    if (!el || el.disabled) return false;
-    el.click();
-    return true;
-  }, name, { timeout });
+async function clickWhenIdle(page, name, done, { attempts = 5, timeout = 20000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    await settled(page, timeout);
+    // toast() replaces the toast element, so any element other than the current one is a new message.
+    await page.evaluate(() => { window.__forgeToastBefore = document.querySelector('#toasts .toast'); });
+    await act(page, name).first().click();
+    // A string expression (evaluated by the DevTools protocol, not by eval in the page) so it can embed `done`.
+    const outcome = await (await page.waitForFunction(`(() => {
+      if ((${done})()) return 'done';
+      const t = document.querySelector('#toasts .toast');
+      return !!t && t !== window.__forgeToastBefore && /Zuerst laufende Prozesse/.test(t.textContent) && 'busy';
+    })()`, null, { timeout })).jsonValue();
+    if (outcome === 'done') return;
+    if (attempt >= attempts) throw new Error(`FORGE blieb für "${name}" ${attempts}-mal beschäftigt`);
+  }
 }
 
 /** Reloads only after the last change is confirmed as saved, then waits until the app is ready again. */

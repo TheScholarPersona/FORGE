@@ -15,8 +15,8 @@ async function enabledVault(t) {
   t.after(async () => { await ui.close(); await server.stop(); });
   const { page } = ui;
   await page.evaluate(() => navigate('settings'));
-  await clickWhenIdle(page, 'secenable');               // confirm() is accepted by the harness
-  await page.locator('#vaultRepeat').waitFor({ timeout: 15000 });
+  // confirm() is accepted by the harness
+  await clickWhenIdle(page, 'secenable', () => !!document.querySelector('#vaultRepeat'));
   await page.locator('#vaultPassword').fill(PW);
   await page.locator('#vaultRepeat').fill(PW);
   await page.locator('#vaultForm button[type=submit]').click();
@@ -31,8 +31,7 @@ test('Nach Sperren zeigt das Fenster den Sperrbildschirm und keine Daten', async
   assert.ok(await page.evaluate(() => S().apps.some(a => a.name === 'Vertrauliches CRM')));
   // FORGE refuses to lock while a sync or write is running; wait like a user for the idle status.
   await page.locator('#topbar').getByText('Synchronisiert').waitFor({ timeout: 15000 });
-  await clickWhenIdle(page, 'seclock');
-  await page.locator('#vaultForm').waitFor({ timeout: 15000 });
+  await clickWhenIdle(page, 'seclock', () => !!document.querySelector('#vaultForm'));
   assert.equal(await page.locator('#vaultRepeat').count(), 0);
   const visible = await page.evaluate(() => document.body.innerText);
   assert.doesNotMatch(visible, /Vertrauliches CRM|Anna Beispiel/);
@@ -45,8 +44,7 @@ test('Nach der Bereinigung enthält LocalStorage keinen Klartext-Workspace mehr'
   assert.ok(await page.evaluate(() => primaryKeys().some(k => localStorage.getItem(k))));
   await page.evaluate(() => navigate('settings'));
   // securityPurge() refuses (toast only) while a sync or write is running; start it only once FORGE is idle.
-  await clickWhenIdle(page, 'secpurge');
-  await page.waitForFunction(() => primaryKeys().every(k => localStorage.getItem(k) === null), null, { timeout: 10000 });
+  await clickWhenIdle(page, 'secpurge', () => primaryKeys().every(k => localStorage.getItem(k) === null));
   const all = await page.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k)).join('\n'));
   assert.doesNotMatch(all, /Anna Beispiel/);
 });
