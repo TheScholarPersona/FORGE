@@ -99,8 +99,13 @@ def append_patch(db,rev,patch,receipt=None):
  # Bound retained patch payload while keeping newest revision (which may itself be large).
  db.execute('DELETE FROM forge_sync_journal WHERE revision IN (SELECT revision FROM (SELECT revision,SUM(length(CAST(patch AS BLOB))) OVER (ORDER BY revision DESC) AS bytes FROM forge_sync_journal) WHERE bytes>25000000 AND revision<?)',(rev,))
  return token
-def pull(db,current,stream,token,rev):
- m=meta(db);head=current['revision'] if current else None
+def pull_head(db,head,stream,token,rev):
+ """Answer a pull from metadata and journal only; None means a snapshot is needed.
+
+ head is the stored workspace revision (None without workspace). The caller reads
+ the whole workspace only when this returns None.
+ """
+ m=meta(db)
  out={'protocol':1,'stream':m['stream'],'token':m['head'],'revision':head}
  if stream==m['stream'] and token==m['head'] and rev==head:return dict(out,kind='delta',changes=[])
  if stream==m['stream'] and type(rev)==int and type(head)==int and rev<head:
@@ -108,4 +113,10 @@ def pull(db,current,stream,token,rev):
   if rows and rows[0][1]==token and rows[0][0]==rev+1 and rows[-1][0]==head and rows[-1][2]==m['head'] and all(y[0]==x[0]+1 and y[1]==x[2] for x,y in zip(rows,rows[1:])):
    changes=[{'revision':r,'previous':p,'token':t,'patch':json.loads(j)} for r,p,t,j in rows]
    if all(len(c['patch'])<=100000 for c in changes):return dict(out,kind='delta',changes=changes)
- return dict(out,kind='snapshot',workspace=current,reset=bool(token))
+ return None
+def pull(db,current,stream,token,rev):
+ head=current['revision'] if current else None
+ result=pull_head(db,head,stream,token,rev)
+ if result is not None:return result
+ m=meta(db)
+ return {'protocol':1,'stream':m['stream'],'token':m['head'],'revision':head,'kind':'snapshot','workspace':current,'reset':bool(token)}

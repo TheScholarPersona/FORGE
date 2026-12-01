@@ -130,7 +130,7 @@ class ReleaseCheckTest(unittest.TestCase):
     def test_unchanged_package_has_no_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = copy_app(Path(tmp))
-            for sub in ("AppleRuntime",):
+            for sub in ("AppleRuntime", "web"):
                 import shutil
                 shutil.copytree(Path(__file__).resolve().parents[2] / sub, folder / sub)
             r = self.run_check(folder)
@@ -157,10 +157,18 @@ class ServerBackupCliTest(unittest.TestCase):
     def cli(self, folder, *args):
         return subprocess.run([sys.executable, "platform_hardening.py", *args], cwd=folder, capture_output=True, text=True, timeout=120)
 
+    def saved_folder(self):
+        """App copy with a saved workspace that outlives the server (until the test ends)."""
+        tmp = tempfile.TemporaryDirectory(prefix="forge-test-")
+        self.addCleanup(tmp.cleanup)
+        folder = copy_app(Path(tmp.name))
+        with ForgeServer(folder=folder) as server:
+            self.revision = server.save(sample_workspace()).json()["revision"]
+        return folder
+
     def test_snapshot_verify_restore_roundtrip(self):
-        with ForgeServer() as server:
-            rev = server.save(sample_workspace()).json()["revision"]
-            folder = server.dir
+        folder = self.saved_folder()
+        rev = self.revision
         self.assertEqual(self.cli(folder, "keygen", "backup.key").returncode, 0)
         self.assertEqual(self.cli(folder, "snapshot", "FORGE.sqlite", "b.forgebackup", "--key", "backup.key").returncode, 0)
         self.assertEqual(self.cli(folder, "verify", "b.forgebackup", "--key", "backup.key").returncode, 0)
@@ -169,18 +177,14 @@ class ServerBackupCliTest(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout)["restored"]["revision"], rev)
 
     def test_verify_with_wrong_key_fails(self):
-        with ForgeServer() as server:
-            server.save(sample_workspace())
-            folder = server.dir
+        folder = self.saved_folder()
         self.cli(folder, "keygen", "a.key")
         self.cli(folder, "keygen", "b.key")
         self.cli(folder, "snapshot", "FORGE.sqlite", "b.forgebackup", "--key", "a.key")
         self.assertNotEqual(self.cli(folder, "verify", "b.forgebackup", "--key", "b.key").returncode, 0)
 
     def test_restore_onto_existing_file_aborts(self):
-        with ForgeServer() as server:
-            server.save(sample_workspace())
-            folder = server.dir
+        folder = self.saved_folder()
         self.cli(folder, "keygen", "a.key")
         self.cli(folder, "snapshot", "FORGE.sqlite", "b.forgebackup", "--key", "a.key")
         (folder / "vorhanden.sqlite").write_bytes(b"x")

@@ -610,6 +610,52 @@ Der Exporttransfer vermeidet eine einzelne große Base64-Bridge-Nachricht. Die
 ursprünglichen Exportdaten und der Blob können weiterhin vollständig im
 JavaScript-Speicher liegen; dies ist keine Garantie für 256-MiB-Exporte auf jedem Gerät.
 
+## Entwicklungsstand: Sync-Abfragen ohne vollständiges Lesen
+
+Jeder verbundene Client fragt `GET /api/sync` alle fünf Sekunden ab. Bisher las der
+Server dafür jedes Mal den gesamten Workspace einschließlich SQLite-Integritätsprüfung,
+auch wenn sich nichts geändert hatte. Jetzt liest er zuerst nur die Metadatenzeile
+und, falls der Client zurückliegt, die fehlenden Journal-Einträge; beides in einer
+Lesetransaktion. Der vollständige Workspace wird nur noch für Snapshot-Antworten
+gelesen (erste Verbindung, anderer Stream, Journal-Lücke, unbekannter Cursor).
+Antworten sind inhaltlich identisch mit dem bisherigen Verhalten; Protokoll, Client,
+Apple-App und Schema 29 bleiben unverändert.
+
+Bewusste Änderung: Abfragen ohne Snapshot führen keine SQLite-Integritätsprüfung mehr
+aus. Sie verändern nichts; Schreibvorgänge, Serverstart, Backups und
+`platform_hardening.py inspect` prüfen weiterhin.
+
+`SYNC_PULL_BENCHMARK_RESULT.json` (25.000 Datensätze, 1.000 Notizen, Median aus fünf
+Läufen, Linux-Container, ohne HTTP):
+
+| Abfrage | Bisher | Jetzt |
+| --- | ---: | ---: |
+| Client aktuell | 471 ms | 10 ms |
+| Client eine Revision zurück | 491 ms | 12 ms |
+
+Die verbleibenden rund 10 ms entfallen überwiegend auf das Parsen der Metadatenzeile,
+die auch Wiki-Notizen und Dokumentmetadaten enthält. Bei zwei Clients im Leerlauf war
+der einzelne Serverprozess bisher rund 18 % der Zeit mit Abfragen belegt.
+
+Dabei korrigierte Tests: Die Release-Prüfung in `tests/integration/test_operations.py`
+kopiert jetzt auch `web/`. Die drei Server-Backup-CLI-Tests verwendeten den
+Serverordner, nachdem dieser bereits gelöscht war; sie wurden bisher nur übersprungen
+(ohne `cryptography`) und laufen jetzt mit eigenem Ordner.
+
+Validierung: `test_sync_pull.py` (fünf Tests über den echten GET-Handler: aktueller
+Client, ein bis drei Revisionen zurück mit Rekonstruktion, alle Snapshot-Fälle,
+Journal-Lücke, leere Datenbank, keine offene Transaktion auch bei Fehlern) vergleicht
+jede Antwort mit der bisherigen Implementierung und zählt vollständige Lesevorgänge.
+`run_tests.py` 49 von 50 Suiten (`test_server.py` ohne LAN-Adresse wie bisher),
+`test_capacity.py --http`, `test_server_real_browser.js` sowie alle 102
+Integrationstests von `tests/run.py` bestanden; die Playwright-Suiten zeigen die
+bekannten wechselnden Ausfälle.
+
+```sh
+python3 test_sync_pull.py
+python3 benchmark_sync_pull.py --report SYNC_PULL_BENCHMARK_RESULT.json
+```
+
 ## Entwicklung: HTML aus Quellen bauen
 
 `FORGE_Studio_1.0.html` und die bytegleiche Apple-Ressource

@@ -1,0 +1,18 @@
+{
+  "records": 25000,
+  "notes": 1000,
+  "repeats": 5,
+  "python": "3.13.18",
+  "sqlite": "3.53.1",
+  "includes": "pull processing only; excludes HTTP/authentication",
+  "up_to_date": {
+    "full_read_ms": 470.87,
+    "metadata_journal_ms": 9.98,
+    "changes": 0
+  },
+  "one_revision_behind": {
+    "full_read_ms": 490.92,
+    "metadata_journal_ms": 11.72,
+    "changes": 1
+  }
+}

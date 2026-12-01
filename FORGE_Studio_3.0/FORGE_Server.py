@@ -209,6 +209,24 @@ def _write_cell_delta(db,previous,state,patch,actor,receipt):
  if not _cell_allowed(a,field,new['values'][fid]):return None
  return _commit_cell(db,js(omit(previous,'apps')),omit(previous,'apps'),omit(state,'apps'),t['id'],t['records'][ri],new,plan,actor,receipt)
 
+def pull_light(db,stream,token,rev):
+ """Sync pull without reading the whole workspace; None selects the snapshot path.
+
+ Polls of up-to-date clients and journal deltas need only the stored revision.
+ Like other reads they skip the SQLite integrity check; writes, startup and
+ backups still run it. Metadata and journal are read in one transaction.
+ """
+ db.execute('BEGIN')
+ try:
+  row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
+  if row is None:head=None
+  else:
+   meta=json.loads(row[0])
+   if not isinstance(meta,dict) or type(meta.get('revision')) is not int:return None
+   head=meta['revision']
+  return delta_sync.pull_head(db,head,stream,token,rev)
+ finally:db.rollback()
+
 def _nth_row(db,table,parent,index,columns):
  """Row at list index `index` in position order (as read() builds lists), else None.
 
@@ -421,7 +439,8 @@ class Handler(BaseHTTPRequestHandler):
    if route=='/api/sync':
     q=parse_qs(urlsplit(self.path).query);rev=q.get('revision',[''])[0];rev=int(rev) if rev else None
     with closing(connect()) as db:
-     db.executescript(SCHEMA);delta_sync.init(db);result=delta_sync.pull(db,read(db),q.get('stream',[''])[0],q.get('token',[''])[0],rev)
+     db.executescript(SCHEMA);delta_sync.init(db);result=pull_light(db,q.get('stream',[''])[0],q.get('token',[''])[0],rev)
+     if result is None:result=delta_sync.pull(db,read(db),q.get('stream',[''])[0],q.get('token',[''])[0],rev)
     return self.send(200,js(result).encode())
    if route=='/api/sync/devices':
     with closing(connect()) as db:
