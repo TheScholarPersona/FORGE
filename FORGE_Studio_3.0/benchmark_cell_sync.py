@@ -1,6 +1,8 @@
-"""Compare complete sync handler processing with/without the single-cell writer.
+"""Compare complete sync handler processing with/without the single-cell path.
 
-Uses the same large fixture, full validation and actual automatic SQLite backups.
+The general path reads, patches and fully validates the whole workspace. The
+single-cell path reads only the touched rows and checks the changed cell.
+Both use the same large fixture and actual automatic SQLite backups.
 HTTP transport/authentication and browser costs are excluded. All data is temporary.
 """
 import argparse
@@ -29,7 +31,8 @@ def measure(folder, general, repeats):
         cursor = delta_sync.meta(db)
     handler = object.__new__(core.Handler)
     handler.path = '/api/sync'
-    handler.send = lambda code, body, *a, **kw: (code, json.loads(body))
+    sent = []
+    handler.send = lambda code, body, *a, **kw: sent.append((code, json.loads(body)))
     samples = []
     for revision in range(1, repeats+1):
         stamp = '2026-11-29T00:00:'+str(revision).zfill(2)+'Z'
@@ -51,16 +54,22 @@ def measure(folder, general, repeats):
                 finally:
                     times[name] = times.get(name, 0)+(time.perf_counter()-started)*1000
             return wrapped
-        writer = (lambda *a, **kw:None) if general else core._write_cell_delta
+        plan = (lambda *a, **kw:None) if general else core._cell_plan
         with patch.object(core, 'ROOT', folder), patch.object(core, 'DB', file), \
              patch.object(core, 'read', timed('read_ms', read_fast)), \
              patch.object(core, 'validate', timed('validation_ms', core.validate)), \
              patch.object(core, 'backup', timed('backup_ms', core.backup)), \
              patch.object(delta_sync, 'apply', timed('apply_ms', delta_sync.apply)), \
              patch.object(core, 'write', timed('general_commit_ms', core.write)), \
-             patch.object(core, '_write_cell_delta', timed('cell_commit_ms', writer)):
+             patch.object(core, 'integrity', timed('integrity_ms', core.integrity)), \
+             patch.object(core, '_cell_plan', plan), \
+             patch.object(core, '_cell_context', timed('cell_context_ms', core._cell_context)), \
+             patch.object(core, '_commit_cell', timed('cell_commit_ms', core._commit_cell)):
             started = time.perf_counter()
-            status, receipt = handler.delta_post(request)
+            sent.clear()
+            handler.delta_post(request)
+            assert len(sent) == 1, sent
+            status, receipt = sent[0]
             times['sync_handler_total_ms'] = (time.perf_counter()-started)*1000
         assert status == 200 and receipt['revision'] == revision, (status, receipt)
         cursor['head'] = receipt['token']
@@ -70,7 +79,7 @@ def measure(folder, general, repeats):
         record['values']['f0'], record['updatedAt'] = value, stamp
         with sqlite3.connect(file) as db:
             assert read_fast(db) == expected
-        assert times['read_calls'] == (2 if general else 1), times
+        assert times['read_calls'] == (2 if general else 0), times
         samples.append(times)
     assert len(list((folder/'Backups').glob('*.sqlite'))) == repeats
     with sqlite3.connect(sorted((folder/'Backups').glob('*.sqlite'))[-1]) as backup:
@@ -89,7 +98,7 @@ def main():
         result = dict(records=25000, notes=1000, repeats=args.repeats,
             python=platform.python_version(), sqlite=sqlite3.sqlite_version,
             server_sha256=hashlib.sha256(pathlib.Path(core.__file__).read_bytes()).hexdigest(),
-            includes='sync handler, full validation, SQLite automatic backup; excludes HTTP/browser',
+            includes='sync handler, SQLite automatic backup; general path with full read and validation; excludes HTTP/browser',
             general=measure(pathlib.Path(folder)/'general', True, args.repeats),
             single_cell=measure(pathlib.Path(folder)/'single_cell', False, args.repeats))
     if args.report:

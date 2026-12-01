@@ -347,6 +347,94 @@ Der Benchmark verwendet nur temporäre Daten und Backups. Die vorhandenen
 Browser-/Apple-Abnahmegrenzen bleiben bestehen. Dieser Entwicklungsstand ist
 keine neue Produktionsfreigabe.
 
+## Entwicklungsstand: Einzelzellen-Sync ohne vollständiges Lesen
+
+Der Einzelzellenpfad von `POST /api/sync` liest den Workspace nicht mehr vollständig
+ein, wendet den Patch nicht mehr auf eine Kopie des ganzen Workspace an und
+validiert nicht mehr den gesamten Bestand. Geladen werden nur die betroffenen
+Zeilen: Workspace-Metadaten, App, Tabelle, Feld und Datensatz einschließlich seiner
+Werte. Zulässige Anfragen sind unverändert genau eine Feldwertänderung plus
+optionale Datensatz-/Workspace-Zeitstempel und Client-Revision.
+
+Begründung für die eingeschränkte Validierung: Jeder gespeicherte Workspace hat
+die vollständige Validierung bereits beim Speichern bestanden. Kein Validator außer
+der Wertprüfung liest Zellwerte. Formelfelder müssen leer bleiben; Workflows,
+Beziehungen, Dokumente und Mind prüfen nur IDs und Definitionen, die eine
+Zelländerung nicht berührt. Geprüft werden daher für die geänderte Zelle:
+vorhandenes Feld derselben Tabelle, kein Formelfeld, kein Leadership-Modul,
+skalarer Wert sowie gültiges JSON (kein NaN/Infinity). Ein Bestand, der außerhalb
+des Servers ungültig verändert wurde, wird dadurch bei einer Zelländerung nicht mehr
+vollständig zurückgewiesen; dafür bleiben `platform_hardening.py inspect` und die
+Startprüfung des gehärteten Servers zuständig.
+
+Unverändert bleiben SQLite-`quick_check` und Fremdschlüsselprüfung vor jedem
+Schreiben, Replay-/Revision-/Cursorprüfung, automatisches Backup, Gerätebeleg und
+die gemeinsame Transaktion aus Zellwert, Zeitstempel, Ereignis, Audit,
+Sync-Journal und Geräte-Revision. Die Metadatenzeile wird mit dem exakt gelesenen
+Text verglichen, sodass ein zwischenzeitlicher Schreibvorgang den Commit abbricht.
+Listenpositionen werden nur verwendet, wenn die gespeicherte Position eindeutig ist
+und genau so viele kleinere Positionen existieren; sonst entscheidet der bisherige
+Pfad. Ebenso bei nicht kanonischen Altmetadaten, Formel- oder Leadership-Zellen,
+unbekannten Feldern/Indizes und ungültigen Werten. Diese Rückfälle erfolgen, bevor
+etwas geschrieben, ein Gerät registriert oder ein Backup erstellt wird. Ein
+Rückfall verwendet unverändert vollständiges Lesen, Patch, Validierung und den
+bisherigen Einzelzellen- oder allgemeinen Writer; Fehlermeldungen und
+Statuscodes bleiben dadurch gleich. Schema 29, Sync-Protokoll und Journalformat
+sind unverändert.
+
+Dabei wurde der Test-Handler realistischer gemacht: `send()` gibt wie im echten
+Server `None` zurück, und jede Anfrage muss genau eine Antwort erzeugen.
+
+`CELL_SYNC_TARGETED_RESULT.json` vergleicht den vorherigen mit dem neuen Stand
+auf derselben Maschine (Linux-Container, Python 3.13, SQLite 3.53; Median aus fünf
+Vorgängen, 25.000 Datensätze mit zehn Feldern, 1.000 Notizen, Änderung an der
+letzten Zeile mit beiden Zeitstempeln). Die absoluten Zeiten sind nicht mit den
+macOS-Werten oben vergleichbar.
+
+| Verarbeitung | Vorher (Einzelzellenpfad) | Nachher |
+| --- | ---: | ---: |
+| Vollständige Workspace-Lesevorgänge | 1 (443 ms) | 0 |
+| Integritätsprüfungen (vorher im Lesen enthalten) | – | 96 ms |
+| Betroffene Zeilen lesen | – | 29 ms |
+| Patch anwenden | 145 ms | – |
+| Vollvalidierung | 78 ms | – |
+| Automatisches SQLite-Backup | 125 ms | 146 ms |
+| Commit | 56 ms | 45 ms |
+| Handler insgesamt | 885 ms | 315 ms |
+
+Der allgemeine Pfad bleibt unverändert (2.507 ms vorher, 2.560 ms nachher). Die
+Handler-Gesamtzeit des Einzelzellenpfads sinkt um rund 64 %. Größte verbleibende
+Anteile sind Backup und Integritätsprüfung. Mit verschlüsselten Backups
+(`FORGE_BACKUP_KEY_FILE`) prüft das Backup den Snapshot weiterhin vollständig
+einschließlich Lesen und Validierung; dort fällt die Einsparung entsprechend
+kleiner aus. Kein HTTP-Transport, keine Anmeldung, kein Browser-Rendering.
+
+Validierung in dieser Umgebung:
+
+- `test_cell_sync.py`, 15 Tests: zusätzlich exakter Vergleich mit dem allgemeinen
+  Writer für verschachtelte Positionen (zweite App, zweite Tabelle, letzter
+  Datensatz), unregelmäßige Positionen, unbekannte Indizes, ein konkurrierender
+  Schreibvorgang zwischen Lesen und Commit sowie gleichwertig umformatierte
+  Metadaten zwischen Lesen und Commit.
+- `run_tests.py`: 47 von 48 Suiten bestanden, einschließlich der Python-Browser-
+  Suiten. `test_server.py` scheitert in dieser Umgebung unverändert auch mit dem
+  Ausgangsstand, weil keine private LAN-Adresse vorhanden ist.
+- `test_capacity.py --http` (großer Zwei-Client-Sync) und
+  `test_server_real_browser.js` mit Chromium 158 gegen den gehärteten Server
+  bestanden; alle fünf beobachteten Einzelzellen-Commits liefen über den neuen
+  Pfad. Der Testbeobachter zählt jetzt `_commit_cell` und den gezielten Pfad.
+- `tests/run.py`: Integration und JS-Unit bestanden. In den Playwright-Browser-
+  Tests (`tests/browser`) schlagen in diesem Container wechselnd bis zu fünf
+  Tests aus `core.test.js` fehl, im Ausgangsstand identisch; das ist ein
+  vorhandenes Zeitverhalten dieser Umgebung, keine Folge dieser Änderung.
+
+Nicht erneut durchgeführt: Apple-, Safari- und SQLCipher-Abnahmen.
+
+```sh
+python3 test_cell_sync.py
+python3 benchmark_cell_sync.py --repeats 5
+```
+
 ## Browser-/Server-Abnahmestand für die 3.1-Entwicklung
 
 `SERVER_BROWSER_RESULT.json` dokumentiert einen bestandenen vollständigen Lauf mit

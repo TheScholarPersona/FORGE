@@ -1,0 +1,58 @@
+{
+  "description": "Single-cell sync handler: previous single-cell path (one full read, patch, full validation) versus targeted rows. Same machine, interpreter and fixture; both runs via benchmark_cell_sync.py --repeats 5.",
+  "machine": "Linux container (cloud development environment); absolute times are not comparable to the macOS results in CELL_SYNC_BENCHMARK_RESULT.json",
+  "before": {
+    "records": 25000,
+    "notes": 1000,
+    "repeats": 5,
+    "python": "3.13.18",
+    "sqlite": "3.53.1",
+    "server_sha256": "66664d45a4b4c7683926cd379f9328708bf01384b1295fac7e8c207c48f7cec8",
+    "includes": "sync handler, full validation, SQLite automatic backup; excludes HTTP/browser",
+    "general": {
+      "read_calls": 2,
+      "read_ms": 931.33,
+      "apply_ms": 126.64,
+      "validation_ms": 66.99,
+      "backup_ms": 148.19,
+      "cell_commit_ms": 0.0,
+      "general_commit_ms": 1684.79,
+      "sync_handler_total_ms": 2506.86
+    },
+    "single_cell": {
+      "read_calls": 1,
+      "read_ms": 442.89,
+      "apply_ms": 145.05,
+      "validation_ms": 78.02,
+      "backup_ms": 125.42,
+      "cell_commit_ms": 56.23,
+      "sync_handler_total_ms": 884.89
+    }
+  },
+  "after": {
+    "records": 25000,
+    "notes": 1000,
+    "repeats": 5,
+    "python": "3.13.18",
+    "sqlite": "3.53.1",
+    "server_sha256": "69df40c5071b277429781368b1f5889da915a9e4845dd8a2f32315fab5728100",
+    "includes": "sync handler, SQLite automatic backup; general path with full read and validation; excludes HTTP/browser",
+    "general": {
+      "read_calls": 2,
+      "read_ms": 932.6,
+      "apply_ms": 139.81,
+      "validation_ms": 75.39,
+      "backup_ms": 155.85,
+      "general_commit_ms": 1705.5,
+      "sync_handler_total_ms": 2559.53
+    },
+    "single_cell": {
+      "read_calls": 0,
+      "cell_context_ms": 28.52,
+      "integrity_ms": 95.5,
+      "backup_ms": 146.35,
+      "cell_commit_ms": 44.54,
+      "sync_handler_total_ms": 314.96
+    }
+  }
+}

@@ -19,9 +19,11 @@ CREATE TABLE IF NOT EXISTS forge_events(seq INTEGER PRIMARY KEY AUTOINCREMENT, r
 CREATE TABLE IF NOT EXISTS forge_audit(seq INTEGER PRIMARY KEY AUTOINCREMENT, stamp TEXT NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, revision INTEGER, detail TEXT NOT NULL);''' 
 def js(x):return json.dumps(x,ensure_ascii=False,allow_nan=False,separators=(',',':'))
 def omit(x,*keys):return {k:v for k,v in x.items() if k not in keys}
-def read(db):
+def integrity(db):
  if db.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('SQLite integrity')
  if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('SQLite foreign keys')
+def read(db):
+ integrity(db)
  row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
  if not row:return None
  s=json.loads(row[0]);s['apps']=[]
@@ -108,14 +110,9 @@ def write(db,s,actor='workspace',receipt=None) :
   if receipt:db.execute('UPDATE forge_sync_devices SET stamp=?,revision=? WHERE id=?',(delta_sync.stamp(),s['revision'],receipt[1]))
  return token
 
-def _write_cell_delta(db,previous,state,patch,actor,receipt):
- """Persist a validated, single-cell sync batch; None selects the general writer.
-
- The handler must have produced state with apply(previous, patch), validated it,
- and assigned the server revision. Keep full validation at this trust boundary;
- only the redundant read, global row comparison and delta rebuild are bypassed.
- """
- cell=None;record_stamp=False;workspace_stamp=False
+def _cell_plan(patch):
+ """Classify one cell change plus optional timestamps; None selects the general writer."""
+ cell=None;record_stamp=None;workspace_stamp=False;values={}
  if not isinstance(patch,list) or not 1<=len(patch)<=4:return None
  seen=set()
  for op in patch:
@@ -124,7 +121,7 @@ def _write_cell_delta(db,previous,state,patch,actor,receipt):
   if not all(type(k) in (str,int) for k in p):return None
   key=tuple(p)
   if key in seen:return None
-  seen.add(key)
+  seen.add(key);values[key]=op['value']
   if p==['revision']:continue # The handler replaces this with its own revision.
   if p==['updatedAt']:
    if not isinstance(op['value'],str) or len(op['value'])>40:return None
@@ -136,16 +133,36 @@ def _write_cell_delta(db,previous,state,patch,actor,receipt):
    if not isinstance(op['value'],str) or len(op['value'])>40:return None
    record_stamp=p;continue
   return None
- if cell is None:return None
- ai,ti,ri,fid=cell[1],cell[3],cell[5],cell[7]
- if record_stamp and record_stamp[:6]!=cell[:6]:return None
- a=previous['apps'][ai];t=a['tables'][ti];old=t['records'][ri]
- if a['id']=='forge:leadership:v1':return None
- field=next((f for f in t['fields'] if f['id']==fid),None)
- if field is None or field['type']=='formula':return None
- new=state['apps'][ai]['tables'][ti]['records'][ri]
- value=new['values'][fid]
- if value is not None and type(value) not in (str,int,float,bool):return None
+ if cell is None or record_stamp and record_stamp[:6]!=cell[:6]:return None
+ return {'cell':cell,'record':record_stamp,'workspace':workspace_stamp,'values':values}
+
+def _cell_allowed(app,field,value):
+ """Everything full validation checks for one changed cell of an already valid workspace.
+
+ No other validator reads cell values: formula fields must stay empty, everything
+ else depends on IDs and definitions, which a cell change cannot touch.
+ """
+ if app.get('id')=='forge:leadership:v1' or field is None or field.get('type')=='formula':return False
+ if value is not None and type(value) not in (str,int,float,bool):return False
+ try:js(value)
+ except ValueError:return False # NaN/Infinity: the general path rejects it
+ return True
+
+def _cell_target(plan,meta,old):
+ """Apply a cell plan to copies of only the workspace metadata and the touched record."""
+ cell=plan['cell'];state=dict(meta);record=dict(old);record['values']=dict(old['values'])
+ for key,value in plan['values'].items():
+  if key==('updatedAt',):state['updatedAt']=value
+  elif key==tuple(cell):record['values'][cell[7]]=value
+  elif key!=('revision',):record['updatedAt']=value
+ return state,record
+
+def _commit_cell(db,guard,previous,state,table_id,old,new,plan,actor,receipt):
+ """Commit a single-cell batch; previous/state are workspace metadata without apps.
+
+ guard is the stored metadata text the caller read. None selects the general writer.
+ """
+ cell=plan['cell'];record_stamp=plan['record'];workspace_stamp=plan['workspace'];fid=cell[7];value=new['values'][fid]
  # Reproduce canonical diff ordering: added object keys precede common keys.
  # Only these paths can change, so no global diff is needed.
  journal=[]
@@ -157,25 +174,74 @@ def _write_cell_delta(db,previous,state,patch,actor,receipt):
  with db:
   # Guard the exact state already read, including its revision, against a stale
   # commit. This also makes a failed guard roll back every subsequent operation.
-  changed=db.execute("UPDATE forge_meta SET value=? WHERE key='workspace' AND value=?",(js(omit(state,'apps')),js(omit(previous,'apps'))))
+  changed=db.execute("UPDATE forge_meta SET value=? WHERE key='workspace' AND value=?",(js(state),guard))
   if changed.rowcount!=1:
    row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
    # Older/imported SQLite files may contain equivalent JSON with different
    # whitespace or escaping. Let the general writer normalize those files.
-   if row and delta_sync.equal(json.loads(row[0]),omit(previous,'apps')):return None
+   if row and delta_sync.equal(json.loads(row[0]),previous):return None
    raise ValueError('Workspace changed before cell commit')
   if fid not in old['values'] or js(old['values'][fid])!=js(value):
    db.execute('INSERT INTO forge_values(record_id,field_id,value_json) VALUES (?,?,?) ON CONFLICT(record_id,field_id) DO UPDATE SET value_json=excluded.value_json',(old['id'],fid,js(value)))
   if record_stamp and js(omit(old,'values'))!=js(omit(new,'values')):
-   db.execute('UPDATE forge_records SET definition=? WHERE id=? AND table_id=?',(js(omit(new,'values')),old['id'],t['id']))
+   db.execute('UPDATE forge_records SET definition=? WHERE id=? AND table_id=?',(js(omit(new,'values')),old['id'],table_id))
   db.execute("INSERT OR IGNORE INTO forge_event_meta VALUES ('stream',?)",(str(uuid.uuid4()),))
   if json.dumps(old['values'],sort_keys=True)!=json.dumps(new['values'],sort_keys=True):
-   db.execute('INSERT INTO forge_events(revision,kind,table_id,record_id,stamp) VALUES (?,?,?,?,?)',(state['revision'],'record.updated',t['id'],old['id'],datetime.datetime.now(datetime.timezone.utc).isoformat()))
+   db.execute('INSERT INTO forge_events(revision,kind,table_id,record_id,stamp) VALUES (?,?,?,?,?)',(state['revision'],'record.updated',table_id,old['id'],datetime.datetime.now(datetime.timezone.utc).isoformat()))
   db.execute('DELETE FROM forge_events WHERE seq <= (SELECT COALESCE(MAX(seq),0)-10000 FROM forge_events)')
   audit_event(db,actor,'workspace.committed',state['revision'],'update')
   token=delta_sync.append_patch(db,state['revision'],journal,receipt)
   if receipt:db.execute('UPDATE forge_sync_devices SET stamp=?,revision=? WHERE id=?',(delta_sync.stamp(),state['revision'],receipt[1]))
  return token
+
+def _write_cell_delta(db,previous,state,patch,actor,receipt):
+ """Persist a validated, single-cell sync batch from complete workspaces.
+
+ The caller must have produced state with apply(previous, patch), validated it,
+ and assigned the server revision. None selects the general writer.
+ """
+ plan=_cell_plan(patch)
+ if plan is None:return None
+ ai,ti,ri,fid=plan['cell'][1],plan['cell'][3],plan['cell'][5],plan['cell'][7]
+ a=previous['apps'][ai];t=a['tables'][ti]
+ field=next((f for f in t['fields'] if f['id']==fid),None)
+ new=state['apps'][ai]['tables'][ti]['records'][ri]
+ if not _cell_allowed(a,field,new['values'][fid]):return None
+ return _commit_cell(db,js(omit(previous,'apps')),omit(previous,'apps'),omit(state,'apps'),t['id'],t['records'][ri],new,plan,actor,receipt)
+
+def _nth_row(db,table,parent,index,columns):
+ """Row at list index `index` in position order (as read() builds lists), else None.
+
+ Requires a unique position with exactly `index` smaller positions under the same
+ parent, so an irregular legacy ordering cannot select a different element.
+ """
+ where,args=('',()) if parent is None else (parent[0]+'=? AND ',(parent[1],))
+ rows=db.execute('SELECT '+columns+' FROM '+table+' WHERE '+where+'position=?',(*args,index)).fetchall()
+ if len(rows)!=1 or db.execute('SELECT COUNT(*) FROM '+table+' WHERE '+where+'position<?',(*args,index)).fetchone()[0]!=index:return None
+ return rows[0]
+
+def _cell_context(db,plan):
+ """Load only the rows a single-cell plan touches; None selects the general path.
+
+ Returns the stored metadata text, its parsed workspace metadata (without apps)
+ and the app, table, field and record exactly as read() would return them.
+ """
+ cell=plan['cell'];ai,ti,ri,fid=cell[1],cell[3],cell[5],cell[7]
+ row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
+ if not row:return None
+ guard=row[0];meta=json.loads(guard)
+ # Non-canonical legacy metadata is normalized by the general writer.
+ if not isinstance(meta,dict) or 'apps' in meta or type(meta.get('revision')) is not int or js(meta)!=guard:return None
+ app=_nth_row(db,'forge_apps',None,ai,'id,definition')
+ if app is None:return None
+ table=_nth_row(db,'forge_tables',('app_id',app[0]),ti,'id,definition')
+ if table is None:return None
+ record=_nth_row(db,'forge_records',('table_id',table[0]),ri,'id,definition')
+ if record is None:return None
+ field=db.execute('SELECT definition FROM forge_fields WHERE id=? AND table_id=?',(fid,table[0])).fetchone()
+ old=json.loads(record[1]);old['values']={k:json.loads(v) for k,v in db.execute('SELECT field_id,value_json FROM forge_values WHERE record_id=?',(record[0],))}
+ return {'guard':guard,'meta':meta,'app':json.loads(app[1]),'table_id':table[0],'field':json.loads(field[0]) if field else None,'old':old}
+
 import argparse, base64, hmac, secrets, ssl, subprocess, ipaddress, datetime, sys
 from urllib.parse import urlsplit, parse_qs
 from contextlib import closing
@@ -450,7 +516,9 @@ class Handler(BaseHTTPRequestHandler):
   device=x.get('device');name=x.get('name','Gerät')
   if not isinstance(device,str) or str(uuid.UUID(device))!=device or not isinstance(name,str) or not 1<=len(name)<=80:raise ValueError('Invalid device')
   with closing(connect()) as db:
-   db.executescript(SCHEMA);delta_sync.init(db);m=delta_sync.meta(db);current=read(db);rev=current['revision'] if current else None
+   db.executescript(SCHEMA);delta_sync.init(db);m=delta_sync.meta(db)
+   if route=='/api/sync' and self.cell_sync(db,x,m,device,name):return
+   current=read(db);rev=current['revision'] if current else None
    if route=='/api/sync/device/remove':
     if set(x)!={'device'}:raise ValueError('Invalid device removal')
     with db:db.execute('DELETE FROM forge_sync_devices WHERE id=?',(device,))
@@ -462,24 +530,72 @@ class Handler(BaseHTTPRequestHandler):
      db.execute('DELETE FROM forge_sync_devices WHERE id NOT IN (SELECT id FROM forge_sync_devices ORDER BY stamp DESC LIMIT 200)')
     return self.send(200,js({'ok':True}).encode())
    if set(x)!={'device','name','changeId','stream','token','baseRevision','patch'}:raise ValueError('Invalid delta request')
-   change=x['changeId'];assert isinstance(change,str) and str(uuid.UUID(change))==change,'Invalid change ID'
-   digest=hashlib.sha256(delta_sync.encode(x).encode()).hexdigest()
-   existing=db.execute('SELECT revision,token,device,digest FROM forge_sync_journal WHERE change_id=?',(change,)).fetchone()
-   if existing:
-    if existing[2:]!=(device,digest):return self.error(409,'Change ID already used with different content')
-    return self.send(200,js({'revision':existing[0],'token':existing[1],'stream':m['stream'],'changeId':change,'replayed':True}).encode())
-   if x['stream']!=m['stream'] or x['token']!=m['head'] or x['baseRevision']!=rev or (rev is not None and type(x['baseRevision'])!=int):return self.send(409,js({'error':'conflict','revision':rev}).encode())
+   answered,digest=self.sync_precheck(db,x,m,rev)
+   if answered:return
    next_state=delta_sync.apply(current,x['patch']);validate(next_state)
    next_state['revision']=0 if rev is None else rev+1
-   # Registration is metadata; the write receipt, revision, patch, audit and event rows commit together.
-   with db:
-    db.execute('INSERT INTO forge_sync_devices VALUES (?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET name=excluded.name,stamp=excluded.stamp',(device,name,delta_sync.stamp()))
-    db.execute('DELETE FROM forge_sync_devices WHERE id NOT IN (SELECT id FROM forge_sync_devices ORDER BY stamp DESC LIMIT 200)')
+   self.register_device(db,device,name)
    if current:backup(db)
-   receipt=(change,device,digest)
+   receipt=(x['changeId'],device,digest)
    token=_write_cell_delta(db,current,next_state,x['patch'],'sync:'+device,receipt)
    if token is None:token=write(db,next_state,actor='sync:'+device,receipt=receipt)
-   return self.send(200,js({'revision':next_state['revision'],'token':token,'stream':m['stream'],'changeId':change,'replayed':False}).encode())
+   return self.send(200,js({'revision':next_state['revision'],'token':token,'stream':m['stream'],'changeId':x['changeId'],'replayed':False}).encode())
+
+ def sync_precheck(self,db,x,m,rev):
+  """Replay and cursor checks shared by both sync writers.
+
+  Returns (answered, digest). If answered, a response was sent and nothing may be written.
+  """
+  change=x['changeId'];assert isinstance(change,str) and str(uuid.UUID(change))==change,'Invalid change ID'
+  digest=hashlib.sha256(delta_sync.encode(x).encode()).hexdigest()
+  existing=db.execute('SELECT revision,token,device,digest FROM forge_sync_journal WHERE change_id=?',(change,)).fetchone()
+  if existing:
+   if existing[2:]!=(x['device'],digest):self.error(409,'Change ID already used with different content')
+   else:self.send(200,js({'revision':existing[0],'token':existing[1],'stream':m['stream'],'changeId':change,'replayed':True}).encode())
+   return True,digest
+  if x['stream']!=m['stream'] or x['token']!=m['head'] or x['baseRevision']!=rev or (rev is not None and type(x['baseRevision'])!=int):
+   self.send(409,js({'error':'conflict','revision':rev}).encode());return True,digest
+  return False,digest
+
+ def register_device(self,db,device,name):
+  # Registration is metadata; the write receipt, revision, patch, audit and event rows commit together.
+  with db:
+   db.execute('INSERT INTO forge_sync_devices VALUES (?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET name=excluded.name,stamp=excluded.stamp',(device,name,delta_sync.stamp()))
+   db.execute('DELETE FROM forge_sync_devices WHERE id NOT IN (SELECT id FROM forge_sync_devices ORDER BY stamp DESC LIMIT 200)')
+
+ def cell_sync(self,db,x,m,device,name):
+  """Single-cell sync without reading or validating the whole workspace.
+
+  Only rows of the touched app, table, field and record are loaded. The stored
+  workspace passed full validation when it was committed, and a single cell can
+  only violate the checks in _cell_allowed. SQLite integrity checks, replay and
+  cursor checks, the automatic backup and the atomic commit stay unchanged.
+  Returns True once a response was sent. False means nothing was written and
+  the general path must decide.
+  """
+  if set(x)!={'device','name','changeId','stream','token','baseRevision','patch'}:return False
+  plan=_cell_plan(x['patch'])
+  if plan is None:return False
+  ctx=_cell_context(db,plan)
+  if ctx is None:return False
+  previous=ctx['meta'];rev=previous['revision'];state,new=_cell_target(plan,previous,ctx['old']);state['revision']=rev+1
+  if not _cell_allowed(ctx['app'],ctx['field'],new['values'][plan['cell'][7]]):return False
+  # Every fallback lies above; from here on this path answers the request.
+  integrity(db)
+  answered,digest=self.sync_precheck(db,x,m,rev)
+  if answered:return True
+  self.register_device(db,device,name)
+  backup(db)
+  receipt=(x['changeId'],device,digest);actor='sync:'+device
+  token=_commit_cell(db,ctx['guard'],previous,state,ctx['table_id'],ctx['old'],new,plan,actor,receipt)
+  if token is None:
+   # Metadata was rewritten with equivalent JSON meanwhile: normalize via the general writer.
+   current=read(db)
+   if current is None or current.get('revision')!=rev:raise ValueError('Workspace changed before cell commit')
+   next_state=delta_sync.apply(current,x['patch']);validate(next_state);next_state['revision']=rev+1
+   token=write(db,next_state,actor=actor,receipt=receipt)
+  self.send(200,js({'revision':rev+1,'token':token,'stream':m['stream'],'changeId':x['changeId'],'replayed':False}).encode())
+  return True
 
 def certificates(ip):
  # A local private CA, then a leaf certificate with IP SAN. Keep keys on the Mac.

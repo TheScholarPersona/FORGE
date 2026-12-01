@@ -51,7 +51,8 @@ async function main(){
  for(const name of ['FORGE_Server.py','FORGE_Hardened.py','FORGE_NodeRED.py','platform_hardening.py','delta_sync.py','formula_validation.py','factory_validation.py','intelligence_gateway.py','agent_gateway.py','FORGE_Studio_1.0.html','sw.js','manifest.webmanifest','icon-192.png','icon-512.png'])fs.copyFileSync(path.join(__dirname,name),path.join(temp,name));
  fs.writeFileSync(path.join(temp,'FORGE_Passwort.txt'),password+'\n',{mode:0o600});
  // Non-invasive test observer: only count selected cell commits, no mocked I/O.
- fs.writeFileSync(path.join(temp,'observe_server.py'),`import FORGE_Server as core\nimport FORGE_Hardened as hard\noriginal=core._write_cell_delta\ndef observe(*args,**kwargs):\n result=original(*args,**kwargs)\n if result is not None:print('TEST_CELL_COMMIT',flush=True)\n return result\ncore._write_cell_delta=observe\nhard.main()\n`);
+ // TEST_CELL_COMMIT: any single-cell commit; TEST_TARGETED_SYNC: answered without reading the whole workspace.
+fs.writeFileSync(path.join(temp,'observe_server.py'),`import FORGE_Server as core\nimport FORGE_Hardened as hard\noriginal=core._commit_cell\ndef observe(*args,**kwargs):\n result=original(*args,**kwargs)\n if result is not None:print('TEST_CELL_COMMIT',flush=True)\n return result\ncore._commit_cell=observe\ntargeted=core.Handler.cell_sync\ndef observe_sync(*args,**kwargs):\n result=targeted(*args,**kwargs)\n if result:print('TEST_TARGETED_SYNC',flush=True)\n return result\ncore.Handler.cell_sync=observe_sync\nhard.main()\n`);
  execFileSync(python,['-c','import sqlite3,sys; import FORGE_Server as c; from capacity_fixture import build_state; db=sqlite3.connect(sys.argv[1]); c.write(db,build_state()); db.close()',path.join(temp,'FORGE.sqlite')],{cwd:__dirname});
  const probe=net.createServer();await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
  serverLog=fs.openSync(path.join(temp,'server.log'),'a');await startServer();
@@ -126,7 +127,8 @@ async function main(){
  for(let i=0;i<rows.length;i++)for(let j=0;j<10;j++)assert.equal(rows[i].values['f'+j],i===0&&j<4?values[j]:`Wert ${i} ${j}`);
  assert.equal(final.mind.notes.length,1000);for(let i=0;i<1000;i++){assert.equal(final.mind.notes[i].title,'Notiz '+i);assert.equal(final.mind.notes[i].body,'Ä'.repeat(4000))}
  assert.equal((await api('/api/hardening/health')).integrity,'ok');assert.deepEqual(report.errors,[]);
- report.observed_cell_commits=(fs.readFileSync(path.join(temp,'server.log'),'utf8').match(/TEST_CELL_COMMIT/g)||[]).length;assert(report.observed_cell_commits>0);
+ const observedLog=fs.readFileSync(path.join(temp,'server.log'),'utf8');report.observed_cell_commits=(observedLog.match(/TEST_CELL_COMMIT/g)||[]).length;assert(report.observed_cell_commits>0);
+report.observed_targeted_syncs=(observedLog.match(/TEST_TARGETED_SYNC/g)||[]).length;assert(report.observed_targeted_syncs>0);
  mark('complete fixture preserved, server integrity OK, targeted cell writer observed, no JS runtime errors');
  if(reportPath){await a.locator('#sidebar [data-act="home"]').click();await a.screenshot({path:path.join(path.dirname(reportPath),'SERVER_BROWSER_DESKTOP.png'),fullPage:true})}
  report.status='PASS';
