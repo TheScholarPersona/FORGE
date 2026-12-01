@@ -1,0 +1,5 @@
+
+let repo;const S=()=>repo.state;let ui={page:'home',app:null,table:null,tab:'data',query:'',sort:null,dir:1,pageNo:0};const app=()=>S().apps.find(a=>a.id===ui.app), table=()=>app()?.tables.find(t=>t.id===ui.table), allTables=()=>S().apps.filter(a=>a.id!==LEAD_ID).flatMap(a=>a.tables.map(t=>({a,t}))), findTable=id=>allTables().find(x=>x.t.id===id)?.t;const count=a=>a.tables.reduce((n,t)=>n+t.records.length,0);const getT=(s,id)=>s.apps.flatMap(a=>a.tables).find(t=>t.id===id);
+let toastTimer;function toast(msg,warning=false){$('#toasts').innerHTML=`<div class="toast" role="status">${ico(warning?'alert':'check')}<span>${esc(msg)}</span></div>`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toasts').innerHTML='',4200)}
+function change(fn,msg='Gespeichert',automate=true){try{repo.commit(fn,automate);render();toast(forgeStore.primary&&forgeStore.pending?'Änderung übernommen · lokale Transaktion läuft':repo.persisted?(serverMode?msg+' · lokal':msg):repo.warning,!repo.persisted);return true}catch(e){toast(e.message,true);const err=$('#dialogError')||$('#inlineError');if(err)err.textContent=e.message;return false}}
+

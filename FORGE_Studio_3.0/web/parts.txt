@@ -1,0 +1,72 @@
+# Zusammensetzung von FORGE_Studio_1.0.html und AppleRuntime/Resources/FORGE.html.
+# Erzeugen: python3 build_html.py        Prüfen: python3 build_html.py --check
+#
+# Jede Zeile ist eine Datei relativ zu FORGE_Studio_3.0; ihr Inhalt wird unverändert
+# angehängt. +newline fügt genau einen Zeilenumbruch ein. Die Reihenfolge ist die
+# Ausführungsreihenfolge im Browser: spätere Teile dürfen frühere verwenden.
+# web/shell.html enthält die Platzhalter für CSS, Leadership-App und Skript.
+
+[css]
+web/base.css
+view-designer.css
++newline
+formula-designer.css
++newline
+dashboard-designer.css
++newline
+factory-designer.css
+web/control-center.css
+nexus.css
+
+[script]
+web/core/00-prelude.js
+native-bridge.js
++newline
+primary-storage.js
+security-vault.js
+security-center.js
+web/core/01-repository.js
+sync-core.js
+sync-adapter.js
+web/core/02-sqlite-leadership.js
+view-designer.js
+formula-engine.js
++newline
+formula-designer.js
++newline
+dashboard-designer.js
++newline
+factory-engine.js
++newline
+factory-designer.js
++newline
+backup-crypto.js
++newline
+knowledge-center.js
++newline
+document-vault.js
++newline
+document-designer.js
+web/core/03-app-state.js
+mind-engine.js
++newline
+mind-designer.js
++newline
+intelligence-engine.js
++newline
+intelligence-designer.js
++newline
+agent-designer.js
+web/core/04-navigation-graph.js
+nexus-engine.js
++newline
+nexus-ui.js
+web/core/05-views.js
+health-center.js
+web/core/06-settings-dialogs.js
+delta-sync.js
++newline
+advanced-sync.js
+web/core/07-sync-status.js
+sync-client.js
+web/core/08-startup.js

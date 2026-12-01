@@ -2,7 +2,7 @@
 
 Zuerst `START_3.0.md` lesen. Empfohlener Server: `python3 FORGE_Hardened.py --auth`. FORGE Nexus ist die neue Startseite. Alle bisherigen Module bleiben enthalten. Keine Produktionsfreigabe.
 
-- Portable HTML: `FORGE_Studio_1.0.html` (Inhalt 3.0, historischer Dateiname).
+- Portable HTML: `FORGE_Studio_1.0.html` (Inhalt 3.0, historischer Dateiname). Wird mit `python3 build_html.py` aus `web/` und den Moduldateien erzeugt, nicht von Hand bearbeiten (siehe „HTML aus Quellen bauen“).
 - Apple-Quellprojekt: `AppleRuntime/FORGE.xcodeproj` (kein kompilierter/signierter Apple-Build).
 - Betrieb, Backup, Recovery, Worker: `START_2.9.md`, `python3 platform_hardening.py --help`.
 - Tests: `python3 run_acceptance.py`; siehe `ACCEPTANCE_3.0.md`, `ACCEPTANCE_2.9.md`, `TESTERGEBNISSE_3.0.txt`.
@@ -609,3 +609,48 @@ signierte Sandbox und physische Geräte sind damit noch nicht abgenommen.
 Der Exporttransfer vermeidet eine einzelne große Base64-Bridge-Nachricht. Die
 ursprünglichen Exportdaten und der Blob können weiterhin vollständig im
 JavaScript-Speicher liegen; dies ist keine Garantie für 256-MiB-Exporte auf jedem Gerät.
+
+## Entwicklung: HTML aus Quellen bauen
+
+`FORGE_Studio_1.0.html` und die bytegleiche Apple-Ressource
+`AppleRuntime/Resources/FORGE.html` werden aus Quellen erzeugt. Änderungen gehören
+in die Quelldateien, danach:
+
+```sh
+python3 build_html.py           # beide Dateien neu schreiben
+python3 build_html.py --check   # Exit-Code 1, wenn eine Datei nicht den Quellen entspricht
+```
+
+Quellen:
+
+| Pfad | Inhalt |
+| --- | --- |
+| `web/parts.txt` | Reihenfolge aller CSS- und Skriptteile (= Ausführungsreihenfolge) |
+| `web/shell.html` | HTML-Gerüst mit Platzhaltern für CSS, Leadership-App und Skript |
+| `web/base.css`, `web/control-center.css` | Grundlayout und Sync-Kontrollzentrum |
+| `web/leadership.html` | Project Leadership OS; wird beim Bau Base64-kodiert eingebettet |
+| `web/core/*.js` | App-Kern ohne eigene Moduldatei: Repository, SQLite/Leadership, Zustand, Navigation, Ansichten, Einstellungen, Sync-Status, Start |
+| `*.js`, `*.css` im Hauptordner | Fachmodule; dieselben Dateien laden die Node-Tests direkt |
+
+Damit testen Node-Tests, die Moduldateien laden, jetzt nachweislich den
+ausgelieferten Code. Vorher wichen fünf Moduldateien vom Inhalt der HTML-Datei ab
+(`factory-designer.js`, `health-center.js`, `knowledge-center.js`,
+`security-center.js`, `sync-client.js`); die HTML-Datei war der ausgelieferte und
+neuere Stand und wurde übernommen. `sync-client.js` bestand in der HTML-Datei aus
+zwei getrennten Bereichen; der lokale Umschlag `OfflineServerAdapter` liegt jetzt in
+`sync-adapter.js`.
+
+Einzige inhaltliche Abweichung der neu gebauten Datei: `native-bridge.js` steht
+jetzt vor statt innerhalb von `primary-storage.js`. Beide Module sind unabhängig;
+nach Rückgängigmachen dieser Umstellung ist die Datei bytegleich mit dem vorherigen
+Stand. Ein Service-Worker-Cache-Wechsel ist nicht nötig, weil die Seite online
+immer zuerst vom Server geladen wird.
+
+Prüfungen: `test_build_html.py` (aktueller Stand, jedes Modul genau einmal,
+Base64-Roundtrip, Erkennung geänderter Quellen, Ablehnung doppelter, fehlender oder
+ausbrechender Pfade sowie von `</script>` in Skriptteilen). Die CI führt
+`build_html.py --check` vor den Tests aus. In dieser Umgebung bestanden zusätzlich
+`run_tests.py` (48 von 49 Suiten, `test_server.py` wie zuvor ohne LAN-Adresse),
+`test_server_real_browser.js` und die Integrations-/Unit-Tests von `tests/run.py`.
+Die Playwright-Suiten zeigen dieselben wechselnden Ausfälle wie der Ausgangsstand.
+Die nativen Apple-Tests benötigen Swift und liefen hier nicht.

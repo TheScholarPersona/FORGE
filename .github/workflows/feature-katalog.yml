@@ -26,6 +26,8 @@ jobs:
         working-directory: FORGE_Studio_3.0/tests/browser
       - run: npx playwright install --with-deps chromium
         working-directory: FORGE_Studio_3.0/tests/browser
+      - name: HTML-Datei entspricht den Quellen in web/
+        run: python build_html.py --check
       - name: Tests mit JUnit-Berichten
         run: python tests/run.py
       - name: Katalog gegen Code und Testberichte prüfen

@@ -1,0 +1,6 @@
+
+function conflictDialog(){return deltaEnabled()?granularConflictDialog():oldConflictDialog();}
+
+function syncLabel(){const a=repo.adapter;if(forgeStore.primary&&forgeStore.fault)return 'Lokaler Speicherfehler';if(forgeStore.primary&&forgeStore.pending)return 'Lokale Transaktion läuft';if(a.conflict)return 'Konflikt · lokal gesichert';if(a.busy)return 'Abgleich läuft …';if(a.pending())return a.online?'Änderungen ausstehend':'Offline · lokal gesichert';return a.online?'Synchronisiert':'Offline · letzte Kopie';}
+let lastPaint="";function paintSync(){if(!serverMode)return;const el=$('#syncStatus');if(el){el.textContent=syncLabel();el.title=repo.adapter.message;}const side=document.querySelector('.storage');if(side){side.textContent=syncLabel();side.title=repo.adapter.message;}if(!editing()&&lastPaint!==syncLabel()+'|'+repo.adapter.message){lastPaint=syncLabel()+'|'+repo.adapter.message;renderTop();if(ui.page==='settings')renderContent();}}
+function editing(){return (ui.page==='dashboards'&&!!dashState.form)||(ui.page==='leadership'&&!!leadStatus().dirty)||!!$('#modals').children.length||(ui.tab==='form'&&ui.page==='app'&&table())||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
