@@ -20,7 +20,8 @@ async function enabledVault(t) {
   await page.locator('#vaultPassword').fill(PW);
   await page.locator('#vaultRepeat').fill(PW);
   await page.locator('#vaultForm button[type=submit]').click();
-  await page.waitForFunction(() => typeof securityVault !== 'undefined' && !!securityVault && typeof S === 'function' && !!S(), null, { timeout: 30000 });
+  // S() throws while the vault re-initialises the store: treat that as "not yet" instead of failing.
+  await page.waitForFunction(() => { try { return !!securityVault && !!S(); } catch { return false; } }, null, { timeout: 30000 });
   await ready(page);
   return { server, ...ui };
 }
