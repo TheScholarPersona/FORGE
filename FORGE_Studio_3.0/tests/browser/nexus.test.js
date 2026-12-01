@@ -2,7 +2,7 @@
 // Nexus-Startseite, Vorlagen-Marketplace und Einrichtung in der echten Weboberfläche.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, openForge, ready, act, submitDialog } = require('./support.js');
+const { startServer, openForge, reload, act, submitDialog } = require('./support.js');
 
 async function session(t) {
   const server = await startServer();
@@ -47,7 +47,7 @@ test('Installierte Vorlage Inventar ergibt eine neue Anwendung mit Tabellen und 
   const preview = await page.locator('#dialogForm').innerText();
   await submitDialog(page);
   await page.waitForFunction(() => ui.page === 'app');
-  await page.reload(); await ready(page);
+  await reload(page);
   const apps = await page.evaluate(() => S().apps.map(a => ({ name: a.name, tables: a.tables.map(t => [t.name, t.fields.length, t.records.length]) })));
   assert.equal(apps.length, 1);
   assert.equal(apps[0].name, 'Inventar');

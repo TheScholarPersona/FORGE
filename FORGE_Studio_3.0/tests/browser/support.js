@@ -112,6 +112,52 @@ async function ready(page) {
   await page.waitForFunction(() => {
     try { return typeof S === 'function' && !!S() && document.querySelector('#content').children.length > 0; } catch { return false; }
   }, null, { timeout: 20000 });
+  await settled(page);
+}
+
+/**
+ * Waits for a confirmed save: no IndexedDB transaction pending (forgeStore.flush() resolved after the
+ * transaction's oncomplete), no server sync and no vault operation running. Changes are committed synchronously
+ * to the in-memory state but written to IndexedDB asynchronously, so a reload or a storage read before this
+ * point can see the previous state. Fails immediately on a storage fault instead of waiting for the timeout.
+ */
+async function settled(page, timeout = 20000) {
+  const handle = await page.waitForFunction(() => {
+    try {
+      if (forgeStore.fault) return 'Speicherfehler: ' + forgeStore.fault.message;
+      return !forgeStore.pending && !refreshing && !securityBusy && !repo.adapter.busy && 'ok';
+    } catch { return false; }  // app still initialising
+  }, null, { timeout });
+  const state = await handle.jsonValue();
+  if (state !== 'ok') throw new Error(state);
+  // flush() awaits the write queue and throws if a write failed; it resolves at once when nothing is queued.
+  await page.evaluate(() => forgeStore.flush());
+}
+
+/**
+ * Clicks a [data-act] button in the same browser task in which FORGE is seen idle. Actions such as the vault's
+ * lock or purge refuse to run while the 5-second background sync is active; checking idle and clicking in two
+ * separate round trips would leave a window in which that sync can start.
+ */
+async function clickWhenIdle(page, name, timeout = 20000) {
+  await act(page, name).first().waitFor();
+  await settled(page, timeout);
+  await page.waitForFunction(name => {
+    try {
+      if (forgeStore.pending || forgeStore.fault || refreshing || securityBusy || repo.adapter.busy) return false;
+    } catch { return false; }
+    const el = document.querySelector(`[data-act="${name}"]`);
+    if (!el || el.disabled) return false;
+    el.click();
+    return true;
+  }, name, { timeout });
+}
+
+/** Reloads only after the last change is confirmed as saved, then waits until the app is ready again. */
+async function reload(page) {
+  await settled(page);
+  await page.reload();
+  await ready(page);
 }
 
 const act = (page, name) => page.locator(`[data-act="${name}"]`);
@@ -148,4 +194,4 @@ async function synced(page, server, predicate, timeout = 15000) {
   throw new Error('Server state not reached');
 }
 
-module.exports = { ROOT, startServer, openForge, ready, act, click, fillDialog, submitDialog, synced };
+module.exports = { ROOT, startServer, openForge, ready, settled, reload, clickWhenIdle, act, click, fillDialog, submitDialog, synced };

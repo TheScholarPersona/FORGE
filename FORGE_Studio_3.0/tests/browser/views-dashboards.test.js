@@ -2,7 +2,7 @@
 // Universal View Designer und Dashboard-Designer in der echten Weboberfläche.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, openForge, ready, act, click, fillDialog, submitDialog } = require('./support.js');
+const { startServer, openForge, reload, act, click, fillDialog, submitDialog } = require('./support.js');
 
 const today = new Date().toISOString().slice(0, 10);
 function seed(extra = []) {
@@ -69,7 +69,7 @@ test('Gespeicherte Kanban-Ansicht öffnet sich nach dem Neuladen mit derselben G
   await click(page, 'uvsave');
   await fillDialog(page, { viewName: 'Aufgaben nach Status', group: 'f-status' });
   await submitDialog(page);
-  await page.reload(); await ready(page);
+  await reload(page);
   await page.evaluate(() => navigate('views'));
   await page.locator('#uvSaved').selectOption({ label: 'Aufgaben nach Status · Kanban' });
   await page.waitForTimeout(150);
@@ -86,7 +86,7 @@ test('Nach dem Verschieben von Offen nach Erledigt hat der Datensatz den Status 
   await page.locator('[data-act="uvmove"][data-id="r1"]').click();
   await page.locator('#dialogForm select[name="target"]').selectOption({ label: 'Erledigt' });
   await submitDialog(page);
-  await page.reload(); await ready(page);
+  await reload(page);
   assert.equal(await page.evaluate(() => S().apps[0].tables[0].records.find(r => r.id === 'r1').values['f-status']), 'Erledigt');
 });
 
@@ -109,7 +109,7 @@ test('Neue Seite mit Navigation erscheint in der Seitenleiste und behält ihre W
   const { page } = await session(t);
   await newPage(page, 'Vertrieb');
   await addWidget(page, { kind: 'kpi', name: 'Aufgaben gesamt', tableId: 't-auf', agg: 'COUNT' });
-  await page.reload(); await ready(page);
+  await reload(page);
   const nav = page.locator('#sidebar [data-act="dashopen"]', { hasText: 'Vertrieb' });
   assert.equal(await nav.count(), 1);
   await nav.click();
@@ -143,7 +143,7 @@ test('Formular-Widget speichert einen Datensatz in die Quelltabelle', async t =>
   await page.locator('.dash-card', { hasText: 'Neue Aufgabe' }).locator('[data-act="dashform"]').click();
   await page.locator('form[data-dash-form] [name="v_f-titel"]').fill('Aus dem Dashboard');
   await page.locator('form[data-dash-form] button[type=submit]').click();
-  await page.reload(); await ready(page);
+  await reload(page);
   assert.ok(await page.evaluate(() => S().apps[0].tables[0].records.some(r => r.values['f-titel'] === 'Aus dem Dashboard')));
 });
 

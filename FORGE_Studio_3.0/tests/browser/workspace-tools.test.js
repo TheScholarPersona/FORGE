@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
-const { ROOT, startServer, openForge, ready, act, click, fillDialog, submitDialog } = require('./support.js');
+const { ROOT, startServer, openForge, reload, act, click, fillDialog, submitDialog } = require('./support.js');
 
 function seed() {
   return { format: 'forge-studio', version: 1, revision: 0, settings: {}, apps: [{ id: 'a-crm', name: 'CRM', tables: [
@@ -58,7 +58,7 @@ test('Gespeicherter Datensatz ist nach dem Neuladen vorhanden und der Status zei
   await fillDialog(page, { 'v_f-name': 'Clara Test' });
   await submitDialog(page);
   await page.locator('#topbar').getByText('IndexedDB · bestätigt').waitFor();
-  await page.reload(); await ready(page);
+  await reload(page);
   assert.ok(await page.evaluate(() => S().apps[0].tables[0].records.some(r => r.values['f-name'] === 'Clara Test')));
   // right after loading, the sync may write once; the status must settle on "bestätigt"
   await page.locator('#topbar').getByText('IndexedDB · bestätigt').waitFor();

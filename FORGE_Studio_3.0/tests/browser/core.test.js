@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { startServer, openForge, ready, act, click, fillDialog, submitDialog } = require('./support.js');
+const { startServer, openForge, reload, act, click, fillDialog, submitDialog } = require('./support.js');
 
 const seed = () => ({ format: 'forge-studio', version: 1, revision: 0, settings: {}, apps: [{ id: 'a-crm', name: 'CRM', tables: [
   { id: 't-kontakte', name: 'Kontakte', fields: [{ id: 'f-name', name: 'Name', type: 'text', required: true }, { id: 'f-ort', name: 'Ort', type: 'text' }],
@@ -17,7 +17,6 @@ async function session(t, workspace = seed()) {
   return { server, ...ui };
 }
 const appNames = page => page.evaluate(() => S().apps.map(a => a.name));
-async function reload(page) { await page.reload(); await ready(page); }
 async function openTable(page, tab = 'data') { await page.evaluate(t => navigate('app', 'a-crm', 't-kontakte', t), tab); }
 
 // anwendungen.anwendung-verwalten
