@@ -3,6 +3,7 @@ import copy,hashlib,json,os,pathlib,sqlite3,tempfile,time
 from contextlib import closing
 from unittest.mock import patch
 import FORGE_Server as core, platform_hardening as h, agent_gateway as ag, delta_sync
+from test_settings import reference_read # original per-parent reader as reference
 
 def fails(fn):
  try:fn()
@@ -17,7 +18,7 @@ with tempfile.TemporaryDirectory() as td:
   s['revision']=1;s['apps'][0]['tables'][0]['records'][0]['values']['f']='new';core.write(db,s)
   ag.init(db);j={'id':'job','status':'approved','steps':[{'status':'approved'}],'plan':{},'createdAt':'now'}
   with db:ag.put(db,j,'step.approved',0)
-  trace=[];db.set_trace_callback(trace.append);t=time.perf_counter();a=core.read(db);old_time=time.perf_counter()-t;old_count=len(trace);trace.clear();t=time.perf_counter();b=h.read_fast(db);new_time=time.perf_counter()-t;new_count=len(trace);db.set_trace_callback(None);assert a==b and new_count<old_count/10
+  trace=[];db.set_trace_callback(trace.append);t=time.perf_counter();a=reference_read(db);old_time=time.perf_counter()-t;old_count=len(trace);trace.clear();t=time.perf_counter();b=h.read_fast(db);new_time=time.perf_counter()-t;new_count=len(trace);db.set_trace_callback(None);assert a==b and new_count<old_count/10
   print(f'PASS batch read equal, {old_count} -> {new_count} SQL statements; illustrative {old_time:.4f}s -> {new_time:.4f}s (single local run)')
   snap=h.plain_snapshot(db);report=h.verify_bytes(snap);assert report['files']==1 and report['jobs']==1 and report['journal']==2 and report['missingFiles']==0
   enc=h.seal(snap,key);assert b'confidential' not in enc and h.unseal(enc,key)==snap;fails(lambda:h.unseal(enc,os.urandom(32)));fails(lambda:h.unseal(enc[:-1]+bytes([enc[-1]^1]),key));fails(lambda:h.unseal(enc[:-1],key))

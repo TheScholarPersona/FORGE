@@ -10,28 +10,50 @@ import agent_gateway as agents
 import platform_hardening as hard
 
 LOCK=threading.Lock();ACTIVE=None;RESULTS=collections.OrderedDict()
-BACKUP_KEY=None;CIPHER_KEY=None;ORIGINAL_BACKUP=core.backup
 
 def worker_enabled():return os.environ.get('FORGE_BACKGROUND_ENABLE')=='1'
-def backup(db):
- if BACKUP_KEY is None and CIPHER_KEY is None:return ORIGINAL_BACKUP(db)
- folder=core.ROOT/'Backups';folder.mkdir(mode=0o700,exist_ok=True)
- name='FORGE_'+core.datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')
- if CIPHER_KEY is not None:
-  # SQLCipher backup API is optional and unverified; no plaintext fallback.
+def _prune(folder,suffix):
+ for old in sorted(folder.glob('FORGE_*'+suffix))[:-20]:old.unlink()
+
+def aes_backup(key):
+ """Automatic snapshot as AES-256-GCM file; the plaintext never touches disk."""
+ def backup(db):
+  folder=core.ROOT/'Backups';folder.mkdir(mode=0o700,exist_ok=True)
+  name='FORGE_'+core.datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+  hard.private_write(folder/(name+'.forgebackup'),hard.seal(hard.plain_snapshot(db),key));_prune(folder,'.forgebackup')
+ return backup
+
+def cipher_backup(key):
+ """Automatic snapshot as SQLCipher database; optional and unverified, no plaintext fallback."""
+ def backup(db):
+  folder=core.ROOT/'Backups';folder.mkdir(mode=0o700,exist_ok=True)
+  name='FORGE_'+core.datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')
   path=folder/(name+'.sqlcipher');tmp=folder/('.'+name+'.pending')
   try:
-   with closing(hard.cipher_connect(tmp,CIPHER_KEY,True)) as dst:db.backup(dst);hard.inspect_db(dst)
+   with closing(hard.cipher_connect(tmp,key,True)) as dst:db.backup(dst);hard.inspect_db(dst)
    with tmp.open('rb') as f:
     if f.read(16)==b'SQLite format 3\x00':raise ValueError('Refusing plaintext cipher snapshot')
-   with closing(hard.cipher_connect(tmp,CIPHER_KEY)) as verify:hard.inspect_db(verify)
+   with closing(hard.cipher_connect(tmp,key)) as verify:hard.inspect_db(verify)
    os.link(tmp,path)
   finally:
    if tmp.exists():tmp.unlink()
-  suffix='.sqlcipher'
- else:
-  hard.private_write(folder/(name+'.forgebackup'),hard.seal(hard.plain_snapshot(db),BACKUP_KEY));suffix='.forgebackup'
- for old in sorted(folder.glob('FORGE_*'+suffix))[:-20]:old.unlink()
+  _prune(folder,'.sqlcipher')
+ return backup
+
+def settings_from_env(environ):
+ """Server settings for the hardened launcher from FORGE_* key-file variables."""
+ connect,backup,database,snapshots=core.sqlite_connect,core.sqlite_backup,'none','none'
+ if environ.get('FORGE_SQLCIPHER_KEY_FILE'):
+  cipher=hard.key_read(environ['FORGE_SQLCIPHER_KEY_FILE'])
+  connect=lambda:hard.cipher_connect(core.DB,cipher);backup=cipher_backup(cipher);database=snapshots='sqlcipher'
+ if environ.get('FORGE_BACKUP_KEY_FILE'):
+  if database=='sqlcipher':raise ValueError('Use SQLCipher snapshots OR AES-GCM backup mode, not both')
+  key=hard.key_read(environ['FORGE_BACKUP_KEY_FILE'])
+  from cryptography.hazmat.primitives.ciphers.aead import AESGCM # fail at startup, not at first write
+  backup=aes_backup(key);snapshots='aes-gcm'
+ if snapshots=='none' and any((core.ROOT/'Backups').glob('*.forgebackup')):raise RuntimeError('Encrypted backups exist; configure backup key before starting')
+ # The hardened server always authenticates, including on loopback.
+ return core.Settings(connect=connect,backup=backup,handler=Gateway,require_auth=True,database_encryption=database,backup_encryption=snapshots)
 
 def start_ai(x):
  global ACTIVE
@@ -100,12 +122,12 @@ class Gateway(nr.Gateway):
   # Do not log query parameters, request line, payloads or headers.
   print('[FORGE 3.0]',self.client_address[0],getattr(self,'command','?'),flush=True)
  def security_status(self):
-  result=super().security_status();result['databaseEncryption']=CIPHER_KEY is not None;return result
+  result=super().security_status();result['databaseEncryption']=core.SETTINGS.database_encryption=='sqlcipher';return result
  def health(self):
   with closing(core.connect()) as db:r=hard.inspect_db(db)
   with LOCK:active=ACTIVE[0] if ACTIVE else None
   folder=core.ROOT/'Backups'
-  return {**r,'release':'3.0','authentication':bool(self.server.password),'transport':self.server.scheme,'databaseEncryption':'SQLCipher (optional, unverified)' if CIPHER_KEY else 'none','backupEncryption':'SQLCipher' if CIPHER_KEY else 'AES-256-GCM' if BACKUP_KEY else 'none','backupCount':sum(1 for p in folder.glob('FORGE_*') if p.suffix in ('.sqlite','.forgebackup','.sqlcipher')),'databaseBytes':core.DB.stat().st_size,'workerEnabled':worker_enabled(),'workerActive':active,'aiEnabled':ai.config()['enabled'],'agentsEnabled':agents.enabled()}
+  return {**r,'release':'3.0','authentication':bool(self.server.password),'transport':self.server.scheme,'databaseEncryption':'SQLCipher (optional, unverified)' if core.SETTINGS.database_encryption=='sqlcipher' else 'none','backupEncryption':{'sqlcipher':'SQLCipher','aes-gcm':'AES-256-GCM'}.get(core.SETTINGS.backup_encryption,'none'),'backupCount':sum(1 for p in folder.glob('FORGE_*') if p.suffix in ('.sqlite','.forgebackup','.sqlcipher')),'databaseBytes':core.DB.stat().st_size,'workerEnabled':worker_enabled(),'workerActive':active,'aiEnabled':ai.config()['enabled'],'agentsEnabled':agents.enabled()}
  def do_GET(self):
   u=urlsplit(self.path)
   if u.path=='/' and u.query=='mode=sqlite':
@@ -121,7 +143,7 @@ class Gateway(nr.Gateway):
     if r is None:return self.error(404,'Unknown or expired AI result')
     return self.nreply(200,r)
    except Exception:return self.error(500,'Health or worker operation failed')
-  if u.path=='/api/database' and CIPHER_KEY is not None:
+  if u.path=='/api/database' and core.SETTINGS.database_encryption=='sqlcipher':
    if self.safe():return self.error(403,'Plaintext database export disabled in SQLCipher mode; use encrypted server snapshots')
    return
   return super().do_GET()
@@ -162,7 +184,6 @@ class Gateway(nr.Gateway):
   return super().do_POST()
 
 def main():
- global BACKUP_KEY,CIPHER_KEY
  if not __debug__:raise RuntimeError('FORGE validators require assertions; do not use python -O')
  if '--help' in sys.argv or '-h' in sys.argv:core.main();return
  os.umask(0o077)
@@ -172,18 +193,9 @@ def main():
  # One hardened process per folder; the legacy launcher is not covered by this lock.
  import fcntl
  lock=(core.ROOT/'.forge-server.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
- if os.environ.get('FORGE_SQLCIPHER_KEY_FILE'):
-  CIPHER_KEY=hard.key_read(os.environ['FORGE_SQLCIPHER_KEY_FILE']);core.connect=lambda:hard.cipher_connect(core.DB,CIPHER_KEY)
- if os.environ.get('FORGE_BACKUP_KEY_FILE'):
-  if CIPHER_KEY:raise ValueError('Use SQLCipher snapshots OR AES-GCM backup mode, not both')
-  BACKUP_KEY=hard.key_read(os.environ['FORGE_BACKUP_KEY_FILE'])
-  from cryptography.hazmat.primitives.ciphers.aead import AESGCM
- if not BACKUP_KEY and not CIPHER_KEY and any((core.ROOT/'Backups').glob('*.forgebackup')):raise RuntimeError('Encrypted backups exist; configure backup key before starting')
- core.backup=backup;core.read=hard.read_fast
- # Always authenticate hardened server, including loopback.
- if '--auth' not in sys.argv:sys.argv.append('--auth')
- hard.preflight(core.connect,backup)
- nr.load_config();Gateway.api_token=nr.secret_file('FORGE_NodeRED_API.token');Gateway.flow_token=nr.secret_file('FORGE_NodeRED_FLOW.token');core.Handler=Gateway
+ core.configure(settings_from_env(os.environ))
+ hard.preflight(core.connect,core.backup)
+ nr.load_config();Gateway.api_token=nr.secret_file('FORGE_NodeRED_API.token');Gateway.flow_token=nr.secret_file('FORGE_NodeRED_FLOW.token')
  print('FORGE 3.0 hardened server; worker opt-in; no automatic retries.',flush=True)
  core.main()
 if __name__=='__main__':main()

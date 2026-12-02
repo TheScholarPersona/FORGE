@@ -42,7 +42,6 @@ def main():
     samples = []
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
-        core.read = hard.read_fast
         state = build_state()
         with sqlite3.connect(str(folder/'live.sqlite')) as db:
             core.write(db, state)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FORGE Studio 1.0 – shared SQLite host (Python 3 standard library)."""
-import copy, json, sqlite3, pathlib, tempfile, os, webbrowser, threading, uuid
+import copy, dataclasses, json, sqlite3, pathlib, tempfile, os, webbrowser, threading, uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from formula_validation import validate_formulas
 from factory_validation import validate_factory
@@ -23,17 +23,20 @@ def integrity(db):
  if db.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('SQLite integrity')
  if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('SQLite foreign keys')
 def read(db):
+ """Workspace from SQLite after integrity checks; five ordered scans (formerly read_fast)."""
  integrity(db)
  row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
  if not row:return None
- s=json.loads(row[0]);s['apps']=[]
- for aid,definition in db.execute('SELECT id,definition FROM forge_apps ORDER BY position'):
-  a=json.loads(definition);a['tables']=[];s['apps'].append(a)
-  for tid,td in db.execute('SELECT id,definition FROM forge_tables WHERE app_id=? ORDER BY position',(aid,)):
-   t=json.loads(td);a['tables'].append(t);t['fields']=[json.loads(f[0]) for f in db.execute('SELECT definition FROM forge_fields WHERE table_id=? ORDER BY position',(tid,))];t['records']=[]
-   for rid,rd in db.execute('SELECT id,definition FROM forge_records WHERE table_id=? ORDER BY position',(tid,)):
-    r=json.loads(rd);r['values']={k:json.loads(v) for k,v in db.execute('SELECT field_id,value_json FROM forge_values WHERE record_id=?',(rid,))};t['records'].append(r)
- return s
+ state=json.loads(row[0]);state['apps']=[];apps={};tables={};records={}
+ for aid,raw in db.execute('SELECT id,definition FROM forge_apps ORDER BY position'):
+  a=json.loads(raw);a['tables']=[];apps[aid]=a;state['apps'].append(a)
+ for tid,aid,raw in db.execute('SELECT id,app_id,definition FROM forge_tables ORDER BY app_id,position'):
+  t=json.loads(raw);t.update(fields=[],records=[]);tables[tid]=t;apps[aid]['tables'].append(t)
+ for tid,raw in db.execute('SELECT table_id,definition FROM forge_fields ORDER BY table_id,position'):tables[tid]['fields'].append(json.loads(raw))
+ for rid,tid,raw in db.execute('SELECT id,table_id,definition FROM forge_records ORDER BY table_id,position'):
+  r=json.loads(raw);r['values']={};records[rid]=r;tables[tid]['records'].append(r)
+ for rid,fid,val in db.execute('SELECT record_id,field_id,value_json FROM forge_values'):records[rid]['values'][fid]=json.loads(val)
+ return state
 def event_records(s):
  return {(t['id'],r['id']):r['values'] for a in (s or {}).get('apps',[]) for t in a['tables'] for r in t['records']}
 
@@ -346,7 +349,7 @@ from contextlib import closing
 
 # One HTTPServer request at a time: revision check, backup and write cannot interleave.
 # Only this process should modify the database. SQLite transactions protect the write.
-def connect():
+def sqlite_connect():
  db=sqlite3.connect(DB,timeout=10);db.execute('PRAGMA foreign_keys=ON');db.execute('PRAGMA trusted_schema=OFF');return db
 
 # FORGE 2.4: document metadata in workspace; binary objects in separate SQLite table.
@@ -474,7 +477,8 @@ def validate(s):
  js(s) # reject NaN and non-JSON values
  return s
 
-def backup(db):
+def sqlite_backup(db):
+ """Plain SQLite snapshot in Backups/, checked and limited to the newest 20."""
  folder=ROOT/'Backups';folder.mkdir(mode=0o700,exist_ok=True)
  path=folder/('FORGE_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.sqlite')
  with closing(sqlite3.connect(path)) as dst:
@@ -482,6 +486,35 @@ def backup(db):
   if dst.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('Backup integrity')
  path.chmod(0o600)
  for old in sorted(folder.glob('FORGE_*.sqlite'))[:-20]:old.unlink()
+
+@dataclasses.dataclass(frozen=True)
+class Settings:
+ """Everything that differs between the server variants, chosen once at startup.
+
+ FORGE_Server.py, FORGE_NodeRED.py and FORGE_Hardened.py build one Settings and
+ pass it to configure(); nothing else replaces functions of this module.
+ """
+ connect:object=sqlite_connect   # () -> open SQLite connection
+ backup:object=sqlite_backup     # (db) -> automatic snapshot before each write
+ handler:object=None             # HTTP handler class; None means Handler
+ require_auth:bool=False         # demand the password also on loopback
+ database_encryption:str='none'  # 'none' | 'sqlcipher' (reported, and gates plaintext export)
+ backup_encryption:str='none'    # 'none' | 'aes-gcm' | 'sqlcipher'
+
+SETTINGS=Settings()
+
+def configure(settings):
+ """Activate settings for this process; returns them. Called once by each launcher."""
+ global SETTINGS
+ if not isinstance(settings,Settings) or not callable(settings.connect) or not callable(settings.backup):raise ValueError('Invalid server settings')
+ if settings.handler is not None and not (isinstance(settings.handler,type) and issubclass(settings.handler,Handler)):raise ValueError('Handler must extend FORGE_Server.Handler')
+ if settings.database_encryption not in ('none','sqlcipher') or settings.backup_encryption not in ('none','aes-gcm','sqlcipher'):raise ValueError('Unknown encryption mode')
+ if settings.database_encryption=='sqlcipher' and settings.backup_encryption!='sqlcipher':raise ValueError('SQLCipher databases need SQLCipher snapshots')
+ SETTINGS=settings
+ return settings
+
+def connect():return SETTINGS.connect()
+def backup(db):return SETTINGS.backup(db)
 
 class Handler(BaseHTTPRequestHandler):
  def setup(self):
@@ -705,9 +738,9 @@ def certificates(ip):
  for f in (key,serverkey):f.chmod(0o600)
  return ca,cert,serverkey
 
-def main():
+def main(argv=None):
  os.umask(0o077)
- p=argparse.ArgumentParser(description='FORGE Studio 1.0');p.add_argument('--lan',metavar='IP',help='Private IPv4 address of Mac, enable authenticated HTTPS');p.add_argument('--port',type=int,default=8765);p.add_argument('--no-browser',action='store_true');p.add_argument('--auth',action='store_true',help='Require password also on loopback');a=p.parse_args()
+ p=argparse.ArgumentParser(description='FORGE Studio 1.0');p.add_argument('--lan',metavar='IP',help='Private IPv4 address of Mac, enable authenticated HTTPS');p.add_argument('--port',type=int,default=8765);p.add_argument('--no-browser',action='store_true');p.add_argument('--auth',action='store_true',help='Require password also on loopback');a=p.parse_args(argv)
  ip='127.0.0.1'
  if a.lan:
   addr=ipaddress.IPv4Address(a.lan)
@@ -716,12 +749,12 @@ def main():
  with closing(connect()) as db:db.executescript(SCHEMA)
  DB.chmod(0o600)
  # Bind only selected private IP in LAN mode, never all interfaces.
- server=HTTPServer((ip,a.port),Handler);server.scheme='http';server.password=None
+ server=HTTPServer((ip,a.port),SETTINGS.handler or Handler);server.scheme='http';server.password=None
  server.hosts={f'{ip}:{a.port}'}
  if a.lan:
   ca,cert,key=certificates(ip);ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2;ctx.load_cert_chain(cert,key);server.socket=ctx.wrap_socket(server.socket,server_side=True);server.scheme='https'
  else:server.hosts.add(f'localhost:{a.port}')
- if a.lan or a.auth:
+ if a.lan or a.auth or SETTINGS.require_auth:
   secret=ROOT/'FORGE_Passwort.txt'
   if not secret.exists():secret.write_text(secrets.token_urlsafe(24)+'\n')
   secret.chmod(0o600);server.password=secret.read_text().strip()

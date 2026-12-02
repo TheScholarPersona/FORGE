@@ -46,21 +46,8 @@ def cipher_connect(path,key,create=False):
   return db
  except BaseException:db.close();raise
 
-def read_fast(db):
- """Same workspace format and checks; five ordered scans instead of N+1 queries."""
- if db.execute('PRAGMA quick_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('SQLite integrity')
- row=db.execute("SELECT value FROM forge_meta WHERE key='workspace'").fetchone()
- if not row:return None
- state=json.loads(row[0]);state['apps']=[];apps={};tables={};records={}
- for aid,raw in db.execute('SELECT id,definition FROM forge_apps ORDER BY position'):
-  a=json.loads(raw);a['tables']=[];apps[aid]=a;state['apps'].append(a)
- for tid,aid,raw in db.execute('SELECT id,app_id,definition FROM forge_tables ORDER BY app_id,position'):
-  t=json.loads(raw);t.update(fields=[],records=[]);tables[tid]=t;apps[aid]['tables'].append(t)
- for tid,raw in db.execute('SELECT table_id,definition FROM forge_fields ORDER BY table_id,position'):tables[tid]['fields'].append(json.loads(raw))
- for rid,tid,raw in db.execute('SELECT id,table_id,definition FROM forge_records ORDER BY table_id,position'):
-  r=json.loads(raw);r['values']={};records[rid]=r;tables[tid]['records'].append(r)
- for rid,fid,val in db.execute('SELECT record_id,field_id,value_json FROM forge_values'):records[rid]['values'][fid]=json.loads(val)
- return state
+# Kept for callers and tests: the server now uses this implementation everywhere.
+read_fast=core.read
 
 def tables(db):return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 

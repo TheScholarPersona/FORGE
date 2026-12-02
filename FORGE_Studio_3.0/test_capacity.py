@@ -49,8 +49,6 @@ core.validate(state)
 with tempfile.TemporaryDirectory() as folder:
     folder = pathlib.Path(folder)
     with sqlite3.connect(str(folder/'live.sqlite')) as db:
-        # Same reader used by the recommended hardened launcher.
-        core.read = read_fast
         started = time.perf_counter()
         core.write(db, state)
         initial_ms = (time.perf_counter()-started)*1000

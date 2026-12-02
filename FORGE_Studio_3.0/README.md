@@ -762,3 +762,45 @@ ausbrechender Pfade sowie von `</script>` in Skriptteilen). Die CI führt
 `test_server_real_browser.js` und die Integrations-/Unit-Tests von `tests/run.py`.
 Die Playwright-Suiten zeigen dieselben wechselnden Ausfälle wie der Ausgangsstand.
 Die nativen Apple-Tests benötigen Swift und liefen hier nicht.
+
+## Entwicklung: Servervarianten über Settings statt Monkey-Patching
+
+Die drei Startskripte unterscheiden sich nur noch in einem ausdrücklichen
+`FORGE_Server.Settings`-Objekt, das sie einmal mit `FORGE_Server.configure()` aktivieren:
+
+| Feld | `FORGE_Server.py` | `FORGE_NodeRED.py` | `FORGE_Hardened.py` |
+| --- | --- | --- | --- |
+| `connect` | SQLite | SQLite | SQLite oder SQLCipher (`FORGE_SQLCIPHER_KEY_FILE`) |
+| `backup` | SQLite-Snapshot | SQLite-Snapshot | SQLite, AES-256-GCM (`FORGE_BACKUP_KEY_FILE`) oder SQLCipher |
+| `handler` | `Handler` | Node-RED-`Gateway` | gehärtetes `Gateway` |
+| `require_auth` | nur mit `--auth`/`--lan` | nur mit `--auth`/`--lan` | immer |
+| `database_encryption`, `backup_encryption` | `none` | `none` | aus den Schlüsseldateien |
+
+Bisher ersetzte der gehärtete Server beim Start `core.connect`, `core.read`,
+`core.backup` und `core.Handler`, hielt Schlüssel in Modulvariablen und hängte `--auth`
+an `sys.argv` an. Jetzt gilt:
+
+- `FORGE_Server.connect()` und `backup()` delegieren an die aktiven Settings;
+  `configure()` prüft Werte und Kombinationen (z. B. SQLCipher-Datenbank nur mit
+  SQLCipher-Snapshots), die Settings sind unveränderlich.
+- `FORGE_Hardened.settings_from_env()` wertet die Schlüsselvariablen aus und ist ohne
+  Serverstart testbar; `aes_backup()`/`cipher_backup()` sind eigene Backup-Strategien.
+  Health- und Security-Antworten lesen die Verschlüsselungsart aus den Settings; ihre
+  Inhalte sind unverändert.
+- Es gibt nur noch einen Leser: der bisher nur im gehärteten Server eingesetzte
+  schnelle Leser ist jetzt `FORGE_Server.read`; `platform_hardening.read_fast` bleibt
+  als Alias. Für den einfachen Launcher ändert sich dadurch höchstens die
+  Schlüsselreihenfolge innerhalb von `values` in JSON-Antworten, nicht der Inhalt.
+- `FORGE_Server.main(argv)` liest Handler und Anmeldepflicht aus den Settings.
+
+Validierung: `test_settings.py` (Standardwerte und Delegation, Ablehnung ungültiger
+Settings ohne Änderung der aktiven, Settings des gehärteten Servers aus allen
+Schlüsselkombinationen einschließlich Fehlerfällen, AES-Backup schreibt nur
+verschlüsselte Dateien, Node-RED-Launcher wählt seinen Handler über Settings,
+Leser gleich dem ursprünglichen Leser auf dem großen Bestand). Der Lesertest in
+`test_hardening_storage.py` vergleicht nun mit diesem ursprünglichen Leser.
+`run_tests.py` 51 von 52 Suiten (`test_server.py` ohne LAN-Adresse wie bisher),
+Hardening-Server/-Storage/-UI, Nexus-Suiten, `test_capacity.py --http`,
+`test_capacity_real_browser.js`, `test_server_real_browser.js` und alle 102
+Integrationstests bestanden; Playwright-Suiten nur mit den bekannten wechselnden
+Ausfällen. SQLCipher (Treiber fehlt) und Ollama liefen hier nicht.

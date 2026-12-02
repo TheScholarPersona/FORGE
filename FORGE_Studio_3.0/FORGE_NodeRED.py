@@ -271,7 +271,8 @@ class Gateway(core.Handler):
   except Exception:return self.error(400,'Invalid record mutation; check field types, required fields and references')
 
 def main():
- os.umask(0o077);load_config();Gateway.api_token=secret_file('FORGE_NodeRED_API.token');Gateway.flow_token=secret_file('FORGE_NodeRED_FLOW.token');core.Handler=Gateway
+ os.umask(0o077);load_config();Gateway.api_token=secret_file('FORGE_NodeRED_API.token');Gateway.flow_token=secret_file('FORGE_NodeRED_FLOW.token')
+ core.configure(core.Settings(handler=Gateway))
  print('Node-RED integration active. Tokens stored in FORGE_NodeRED_API.token and FORGE_NodeRED_FLOW.token. Configure nodered-config.json; no data access by default.',flush=True)
  core.main()
 if __name__=='__main__':main()
